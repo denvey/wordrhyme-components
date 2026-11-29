@@ -1365,3 +1365,40 @@ createCrudRouter({
 ```
 
 `orderBy` 提供时替换默认排序；权限和作用域不会被覆盖。SQL 表达式必须通过当前数据库 capability 的治理机制构造，不能把其他租户或无权读取的数据带入派生条件。本扩展只作用于列表及导出；批量 counts 仍使用其原有输入契约。
+
+### 服务端列表字段投影
+
+`query.select` 可以在保留 list 权限、过滤和分页链路的情况下减少 SQL 查询列。
+启用时必须同时声明 `listSelectSchema`；普通列表使用完整 `selectSchema`，投影列表
+只使用 `listSelectSchema` 校验，不会在两个 schema 之间回退。`enrich: false` 可跳过
+扩展字段补充；省略它仍沿用原有补充流程。get 和 export 不受这两个 list 专用选项影响。
+
+```typescript
+const listSelectSchema = orderSelectSchema.pick({ id: true, lineItems: true }).strict();
+
+createCrudRouter({
+  table: orders,
+  selectSchema: orderSelectSchema,
+  listSelectSchema,
+  listInputSchema: baseListInputSchema.extend({ snapshotOnly: z.boolean().optional() }),
+  query: ({ input, operation }) =>
+    operation === 'list' && 'snapshotOnly' in input && input.snapshotOnly
+      ? { select: { id: orders.id, lineItems: orders.lineItems }, enrich: false }
+      : {},
+  middleware: {
+    list: async ({ next }) => {
+      const result = await next();
+      if (result.projected) {
+        // 此分支只有 listSelectSchema 声明的字段，不能当作完整订单处理。
+        return result;
+      }
+      // 此分支保留完整实体类型，可执行原有完整行后处理。
+      return result;
+    },
+  },
+});
+```
+
+`projected: true` 仅供服务端中间件区分结果类型，输出校验后会移除，不返回客户端。
+修改分页结果时保留该标记（例如返回 `{ ...result, data: nextRows }`），避免将投影行
+误当成完整行。未配置投影的 CRUD 继续使用原有完整行类型与响应格式。

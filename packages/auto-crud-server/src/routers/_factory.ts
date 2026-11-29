@@ -1441,6 +1441,7 @@ export function createCrudRouter<
   TListInput extends ListInput = ListInput,
   TGetInput extends GetInput = GetInput,
   TExportInput extends ExportInput = ExportInput,
+  TListSelect = never,
 >(
   config: CrudRouterConfig<
     TTable,
@@ -1450,7 +1451,8 @@ export function createCrudRouter<
     TUpdate,
     TListInput,
     TGetInput,
-    TExportInput
+    TExportInput,
+    TListSelect
   >,
 ): CrudRouterReturn {
   const {
@@ -1499,17 +1501,25 @@ export function createCrudRouter<
         ).parseAsync(raw)
     : listInputSchema;
 
-  const listOutputSchema = z.object({
-    data: z.array(
-      config.listSelectSchema
-        ? z.union([entityOutputSchema, config.listSelectSchema])
-        : entityOutputSchema,
-    ),
+  const fullListOutputSchema = z.object({
+    data: z.array(entityOutputSchema),
     total: optionalTotal ? z.number().optional() : z.number(),
     page: z.number(),
     perPage: z.number(),
     pageCount: z.number(),
   });
+  const listOutputSchema = config.listSelectSchema
+    ? z
+        .union([
+          fullListOutputSchema.extend({ projected: z.literal(false).optional() }),
+          fullListOutputSchema.extend({
+            data: z.array(config.listSelectSchema),
+            projected: z.literal(true),
+          }),
+        ])
+        // Middleware sees the branch; the client response keeps its existing shape.
+        .transform(({ projected: _projected, ...page }) => page)
+    : fullListOutputSchema;
   const metadataOutputSchema = z.object({
     schema: z.unknown().optional(),
     fields: z.record(z.string(), z.unknown()).optional(),
@@ -1611,7 +1621,8 @@ export function createCrudRouter<
     TUpdate,
     TListInput,
     TGetInput,
-    TExportInput
+    TExportInput,
+    TListSelect
   >;
 
   // 辅助函数
@@ -1891,12 +1902,18 @@ export function createCrudRouter<
           // 核心查询逻辑
           const doList = async (
             listInput: TListInput,
-          ): Promise<ListPageResult<TSelect, TListInput>> => {
+          ): Promise<ListPageResult<TSelect, TListInput, TListSelect>> => {
             const extra = await config.query?.({
               ctx,
               input: listInput,
               operation: 'list',
             });
+            if (extra?.select && !config.listSelectSchema) {
+              throw new TRPCError({
+                code: 'INTERNAL_SERVER_ERROR',
+                message: 'List projections require listSelectSchema',
+              });
+            }
             const { effectiveInput, where: baseWhere } = await queryWhere(ctx, listInput);
             const where = combineConditions(baseWhere, extra?.where);
             const offset = (effectiveInput.page - 1) * effectiveInput.perPage;
@@ -1938,13 +1955,14 @@ export function createCrudRouter<
             const [rows, total] = await Promise.all([data, count()]);
 
             return {
-              data: rows as TSelect[],
+              data: rows,
+              ...(extra?.select ? { projected: true } : {}),
               ...(total === undefined ? {} : { total }),
               page: effectiveInput.page,
               perPage: effectiveInput.perPage,
               pageCount:
                 total === undefined ? -1 : Math.ceil(total / effectiveInput.perPage),
-            } as ListPageResult<TSelect, TListInput>;
+            } as ListPageResult<TSelect, TListInput, TListSelect>;
           };
 
           if (!m.list) return doList(input);
