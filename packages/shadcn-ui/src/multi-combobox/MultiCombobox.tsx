@@ -455,7 +455,9 @@ const MultiCombobox: React.FC<MultiComboboxProps> = ({
                         onSelect={() => onItemSelect(option)}
                         data-current={isSelected ? 'true' : undefined}
                         className={cn(
-                          isSelected && 'bg-accent font-medium text-accent-foreground',
+                          !isMultiple &&
+                            isSelected &&
+                            'bg-accent font-medium text-accent-foreground',
                         )}
                       >
                         {isMultiple && (
@@ -469,7 +471,7 @@ const MultiCombobox: React.FC<MultiComboboxProps> = ({
                           >
                             <Check
                               className={cn(
-                                'size-4',
+                                'size-4 text-primary-foreground',
                                 isSelected ? 'opacity-100' : 'opacity-0',
                               )}
                             />

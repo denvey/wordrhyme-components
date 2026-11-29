@@ -115,6 +115,42 @@ describe('multi-combobox', () => {
     );
   });
 
+  it('uses checkboxes to mark multiple selections without persistent row highlights', () => {
+    render(
+      <MultiCombobox
+        options={[
+          { value: 'shopify', label: 'Shopify' },
+          { value: 'tiktok', label: 'TikTok Shop' },
+          { value: 'woocommerce', label: 'WooCommerce' },
+        ]}
+        selectionMode="multiple"
+        value={['tiktok', 'woocommerce']}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('combobox'));
+
+    for (const name of ['TikTok Shop', 'WooCommerce']) {
+      const option = screen.getByRole('option', { name });
+      expect(option.getAttribute('data-current')).toBe('true');
+      expect(option.className.split(/\s+/u)).not.toContain('bg-accent');
+      expect(option.className.split(/\s+/u)).not.toContain('font-medium');
+      const check = option.querySelector('svg');
+      expect(check?.getAttribute('class')).toContain('text-primary-foreground');
+      expect(check?.getAttribute('class')).toContain('opacity-100');
+      expect(check?.parentElement?.className.split(/\s+/u)).toContain('bg-primary');
+    }
+
+    const shopify = screen.getByRole('option', { name: 'Shopify' });
+    expect(shopify.getAttribute('data-current')).toBeNull();
+    expect(shopify.querySelector('svg')?.getAttribute('class')).toContain('opacity-0');
+    fireEvent.pointerMove(shopify);
+    expect(shopify.getAttribute('data-selected')).toBe('true');
+    expect(
+      screen.getByRole('option', { name: 'TikTok Shop' }).getAttribute('data-selected'),
+    ).toBe('false');
+  });
+
   it('keeps full labels available for truncated selected and option values', () => {
     const label = 'Backend platform and infrastructure operations';
 
