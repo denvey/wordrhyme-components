@@ -766,20 +766,65 @@ function ViewMenu<TData>({
     ) : null;
   const triggerLabel =
     display === 'tabs' ? '视图设置' : selected === null ? '切换视图' : undefined;
+  const viewActions = selected && (
+    <>
+      {canUpdate ? (
+        <Button
+          type="button"
+          size="sm"
+          disabled={mutation.isPending}
+          onClick={() =>
+            mutation.mutate({
+              operation: 'update',
+              input: {
+                name: selected.name,
+                slug: selected.slug,
+                scope: selected.source === 'saved' ? selected.scope : undefined,
+                query: current,
+              },
+            })
+          }
+        >
+          保存修改
+        </Button>
+      ) : (
+        canCreate && (
+          <Button
+            type="button"
+            size="sm"
+            disabled={mutation.isPending}
+            onClick={() => open('create')}
+          >
+            另存为新视图
+          </Button>
+        )
+      )}
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        disabled={mutation.isPending}
+        onClick={() => select(selected)}
+      >
+        还原
+      </Button>
+    </>
+  );
   const controls = (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
       <div
         className={cn(
           'flex min-w-0 max-w-full items-center gap-1',
+          display === 'tabs' && 'w-full',
           display === 'tabs' &&
             lineTabs && [
-              'relative w-full before:pointer-events-none before:absolute before:inset-x-0 before:h-px before:bg-border',
+              'relative before:pointer-events-none before:absolute before:inset-x-0 before:h-px before:bg-border',
               linePosition === 'top' ? 'before:top-0' : 'before:bottom-0',
             ],
         )}
       >
         {display === 'tabs' && (
-          <div className={cn('min-w-0 max-w-full overflow-x-auto', lineTabs && 'flex-1')}>
+          <div className="min-w-0 flex-1 overflow-x-auto">
             <ToggleGroup
               type="single"
               size="sm"
@@ -812,15 +857,23 @@ function ViewMenu<TData>({
                   {view.name}
                   {renderCount(`view:${index}`)}
                   {renderIndicator(selected?.id === view.id)}
-                  {selected?.id === view.id && dirty && (
+                  {selected?.id === view.id && (
                     <span
-                      aria-label="有未保存修改"
-                      className="size-1.5 rounded-full bg-current"
+                      aria-label={dirty ? '有未保存修改' : undefined}
+                      className={cn(
+                        'size-1.5 rounded-full bg-current',
+                        !dirty && 'invisible',
+                      )}
                     />
                   )}
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
+          </div>
+        )}
+        {display === 'tabs' && viewActions && (
+          <div className={cn('flex shrink-0 items-center gap-1', !dirty && 'invisible')}>
+            {viewActions}
           </div>
         )}
         <DropdownMenu>
@@ -988,50 +1041,7 @@ function ViewMenu<TData>({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {dirty && (
-        <>
-          {canUpdate ? (
-            <Button
-              type="button"
-              size="sm"
-              disabled={mutation.isPending}
-              onClick={() =>
-                mutation.mutate({
-                  operation: 'update',
-                  input: {
-                    name: selected.name,
-                    slug: selected.slug,
-                    scope: selected.source === 'saved' ? selected.scope : undefined,
-                    query: current,
-                  },
-                })
-              }
-            >
-              保存修改
-            </Button>
-          ) : (
-            canCreate && (
-              <Button
-                type="button"
-                size="sm"
-                disabled={mutation.isPending}
-                onClick={() => open('create')}
-              >
-                另存为新视图
-              </Button>
-            )
-          )}
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={mutation.isPending}
-            onClick={() => select(selected)}
-          >
-            还原
-          </Button>
-        </>
-      )}
+      {display === 'dropdown' && dirty && viewActions}
       {(error !== null || views.error !== null || collection.error !== null) && (
         <span role="alert" className="text-sm text-destructive">
           {error ?? collection.error ?? views.error?.message}
