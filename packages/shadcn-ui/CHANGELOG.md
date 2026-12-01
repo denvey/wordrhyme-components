@@ -1,5 +1,11 @@
 # @pixpilot/shadcn-ui
 
+## 2.1.5
+
+### Patch Changes
+
+- 7f6e1e0: Use checkbox indicators for multiple selections and preserve their foreground color in searchable select menus.
+
 ## 2.1.4
 
 ### Patch Changes

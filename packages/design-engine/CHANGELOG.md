@@ -1,5 +1,12 @@
 # @wordrhyme/design-engine
 
+## 0.2.13
+
+### Patch Changes
+
+- @wordrhyme/designable-formily-shadcn@0.2.13
+- @wordrhyme/formily-shadcn@2.1.5
+
 ## 0.2.12
 
 ### Patch Changes

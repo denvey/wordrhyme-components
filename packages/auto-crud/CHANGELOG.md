@@ -1,5 +1,14 @@
 # @wordrhyme/auto-crud
 
+## 1.23.3
+
+### Patch Changes
+
+- 56d51f3: 将另存为新视图、保存修改和还原放在视图标签栏的齿轮左侧，避免编辑或还原筛选条件时下方工具栏跳动。
+- Updated dependencies [7f6e1e0]
+  - @wordrhyme/shadcn-ui@2.1.5
+  - @wordrhyme/formily-shadcn@2.1.5
+
 ## 1.23.2
 
 ### Patch Changes

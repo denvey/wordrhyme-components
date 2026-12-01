@@ -1,5 +1,13 @@
 # @wordrhyme/designable-formily-shadcn
 
+## 0.2.13
+
+### Patch Changes
+
+- Updated dependencies [7f6e1e0]
+  - @wordrhyme/shadcn-ui@2.1.5
+  - @wordrhyme/formily-shadcn@2.1.5
+
 ## 0.2.12
 
 ### Patch Changes

@@ -1,5 +1,12 @@
 # @pixpilot/shadcn-auth
 
+## 2.0.7
+
+### Patch Changes
+
+- Updated dependencies [7f6e1e0]
+  - @wordrhyme/shadcn-ui@2.1.5
+
 ## 2.0.6
 
 ### Patch Changes
