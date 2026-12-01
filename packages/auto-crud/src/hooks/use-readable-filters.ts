@@ -28,7 +28,7 @@ type ColumnLike<TData> =
   | { id?: string; accessorKey?: string; meta?: { variant?: FilterVariant } };
 
 // AND/OR conditions are unordered; filter IDs and display order are UI state.
-function filterSignature<TData>(filters: ExtendedColumnFilter<TData>[]): string {
+export function filterSignature<TData>(filters: ExtendedColumnFilter<TData>[]): string {
   return JSON.stringify(
     filters
       .map(({ id, operator, value, variant }) => {

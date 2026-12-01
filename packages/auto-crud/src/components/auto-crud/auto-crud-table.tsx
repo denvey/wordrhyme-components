@@ -57,6 +57,7 @@ import { Badge } from '@wordrhyme/shadcn';
 import { ImportDialog } from './import-dialog';
 import type { ExportMode } from './export-dialog';
 import { Download, Loader2, RefreshCw, Upload } from 'lucide-react';
+import { getSelectedTableRows, readRowId } from '@/lib/data-table';
 import {
   exportAllToCSV,
   getExportColumnIds,
@@ -473,11 +474,6 @@ function isUnifiedActionsConfig<T>(
   actions: AutoCrudActionConfig<T> | undefined,
 ): actions is AutoCrudActionsConfig<T> {
   return typeof actions === 'object' && actions !== null && !Array.isArray(actions);
-}
-
-function readRowId<T>(row: T, idKey: string): string | undefined {
-  const value = (row as Record<string, unknown>)[idKey];
-  return value === null || value === undefined ? undefined : String(value);
 }
 
 function readRowIds<T>(rows: readonly T[], idKey: string): string[] {
@@ -2667,15 +2663,13 @@ export function AutoCrudTable<TSchema extends z.ZodObject<z.ZodRawShape>>({
           const headers = getExportColumnIds(table).filter(
             (key) => key !== 'select' && key !== 'actions' && !denyFields?.includes(key),
           );
-          const data = table
-            .getFilteredSelectedRowModel()
-            .rows.map((row) =>
-              formatExportRow(
-                row.original,
-                resolvedFields,
-                Object.fromEntries(headers.map((key) => [key, row.getValue(key)])),
-              ),
-            );
+          const data = getSelectedTableRows(table).map((row) =>
+            formatExportRow(
+              row.original,
+              resolvedFields,
+              Object.fromEntries(headers.map((key) => [key, row.getValue(key)])),
+            ),
+          );
           exportAllToCSV(data, { filename: 'table', headers });
         },
       } satisfies BatchActionItem<z.output<TSchema>>;
@@ -3102,6 +3096,7 @@ export function AutoCrudTable<TSchema extends z.ZodObject<z.ZodRawShape>>({
           enableRowSelection={tableConfig?.enableRowSelection}
           initialColumnVisibility={tableConfig?.initialColumnVisibility}
           getRowId={tableConfig?.getRowId}
+          idKey={resourceIdKey}
           expandedRow={tableConfig?.expandedRow}
           rowFooter={tableConfig?.rowFooter}
           defaultExpanded={tableConfig?.defaultExpanded}

@@ -1,11 +1,21 @@
 'use client';
 
+import type { Row, Table, TableOptions, VisibilityState } from '@tanstack/react-table';
 import type { BatchSearchLocale } from '@/i18n/batch-search';
+import { getExpandedRowModel } from '@tanstack/react-table';
 import { z } from 'zod';
 import { SavedViews, type SavedViewsConfig } from './saved-views';
 import { CrudResourceContext } from './auto-crud-provider';
 import type { TablePaginationOptions } from '@/types/data-table';
-import { useCallback, useContext, useEffect, useMemo, useRef } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ChevronRightIcon,
   ChevronsRightIcon,
@@ -13,12 +23,6 @@ import {
   FileSpreadsheetIcon,
   ListFilterIcon,
 } from 'lucide-react';
-import {
-  getExpandedRowModel,
-  type TableOptions,
-  type Table,
-  type VisibilityState,
-} from '@tanstack/react-table';
 import { DataTable, type DataTableProps } from '@/components/data-table/data-table';
 import { DataTableFilterList } from '@/components/data-table/data-table-filter-list';
 import { DataTableFilterMenu } from '@/components/data-table/data-table-filter-menu';
@@ -32,10 +36,12 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@wordrhyme/shadcn';
-import { parseAsStringEnum, useQueryState } from '@/hooks/use-url-state';
+import { filterSignature, useReadableFilters } from '@/hooks/use-readable-filters';
+import { parseAsString, parseAsStringEnum, useQueryState } from '@/hooks/use-url-state';
 import { enUSBatchSearch } from '@/i18n/batch-search';
 import { enUSTableControls } from '@/i18n/locale';
 import { isBatchSearchFilter } from '@/lib/batch-search';
+import { readRowId } from '@/lib/data-table';
 import { AutoTableSimpleFilters } from './auto-table-simple-filters';
 import { AutoTableSearch } from './auto-table-search';
 import {
@@ -134,6 +140,8 @@ export interface AutoTableProps<T extends z.ZodObject<z.ZodRawShape>> extends Pi
   data: z.infer<T>[];
   /** Stable row identity; required when expandedRow is provided. */
   getRowId?: TableOptions<z.infer<T>>['getRowId'];
+  /** Business key for row selection. Defaults to id; getRowId takes precedence. */
+  idKey?: string;
   /** Initially expand all rows. Defaults to false; only applies with expandedRow. */
   defaultExpanded?: boolean;
   pageCount?: number;
@@ -208,6 +216,7 @@ export function AutoTable<T extends z.ZodObject<z.ZodRawShape>>({
   schema,
   data,
   getRowId,
+  idKey = 'id',
   expandedRow,
   rowFooter,
   defaultExpanded = false,
@@ -417,13 +426,28 @@ export function AutoTable<T extends z.ZodObject<z.ZodRawShape>>({
   );
 
   const expandedRowModel = useMemo(() => getExpandedRowModel<z.infer<T>>(), []);
+  const resolveRowId = useMemo(() => {
+    if (getRowId) return getRowId;
+    const anonymousRows = new WeakMap<object, string>();
+    let nextId = 0;
+    return (record: z.infer<T>) => {
+      const key = readRowId(record, idKey);
+      if (key !== undefined) return `key:${key}`;
+      let id = anonymousRows.get(record);
+      if (id === undefined) {
+        id = `local:${nextId++}`;
+        anonymousRows.set(record, id);
+      }
+      return id;
+    };
+  }, [getRowId, idKey]);
 
   const { table, shallow, debounceMs, throttleMs } = useDataTable({
     data,
     columns,
     queryKeys,
     enableRowSelection,
-    getRowId,
+    getRowId: resolveRowId,
     getRowCanExpand: () => enableExpansion,
     getExpandedRowModel: enableExpansion ? expandedRowModel : undefined,
     autoResetExpanded: defaultExpanded ? false : undefined,
@@ -456,11 +480,63 @@ export function AutoTable<T extends z.ZodObject<z.ZodRawShape>>({
     };
   }, [table, exportTableRef]);
 
-  const rowSelection = table.getState().rowSelection;
-  const columnFilters = table.getState().columnFilters;
+  const [filters] = useReadableFilters(columns, { state: filterState });
+  const [query] = useQueryState('search', parseAsString.withDefault(''));
+  const [join] = useQueryState(
+    queryKeys?.joinOperator ?? 'joinOperator',
+    parseAsString.withDefault('and'),
+  );
+  const selectionScope = useMemo(
+    () =>
+      JSON.stringify([
+        activeResourceId,
+        idKey,
+        enableRowSelection,
+        query,
+        join,
+        filterSignature(filters),
+      ]),
+    [activeResourceId, idKey, enableRowSelection, query, join, filters],
+  );
+  const [previousScope, setPreviousScope] = useState(selectionScope);
+  if (previousScope !== selectionScope) {
+    setPreviousScope(selectionScope);
+    table.resetRowSelection(true);
+  }
+
+  const { rowSelection } = table.getState();
+  const pageSelection = table.getFilteredSelectedRowModel().rows;
+  const retained = useRef<Row<z.infer<T>>[]>([]);
+  const allRowsLoaded = total === undefined ? pageCount === 1 : total === data.length;
+  const selectedTableRows: Row<z.infer<T>>[] = useMemo(() => {
+    if (allRowsLoaded || pageSelection.length === Object.keys(rowSelection).length) {
+      return pageSelection;
+    }
+    const rows = new Map<string, Row<z.infer<T>>>();
+    for (const row of retained.current) {
+      if (rowSelection[row.id] && (getRowId || row.original[idKey] != null)) {
+        rows.set(row.id, row);
+      }
+    }
+    for (const row of pageSelection) rows.set(row.id, row);
+    return Array.from(rows.values());
+  }, [allRowsLoaded, pageSelection, rowSelection, getRowId, idKey]);
+  table.setOptions((options) => ({
+    ...options,
+    meta: { ...options.meta, selectedRows: selectedTableRows },
+  }));
+  useLayoutEffect(() => {
+    retained.current = selectedTableRows;
+    // Drop missing page-local rows, or deleted records when the full result is loaded.
+    if (Object.keys(rowSelection).length > selectedTableRows.length) {
+      table.setRowSelection(
+        Object.fromEntries(selectedTableRows.map((row) => [row.id, true])),
+      );
+    }
+  }, [table, rowSelection, selectedTableRows]);
   const selectedRows = useMemo(
-    () => table.getFilteredSelectedRowModel().rows.map((row) => row.original),
-    [table, rowSelection, columnFilters, data],
+    () => selectedTableRows.map((row) => row.original),
+    [selectedTableRows],
   );
 
   // 暴露选中行数据给外层组件
@@ -618,7 +694,10 @@ export function AutoTable<T extends z.ZodObject<z.ZodRawShape>>({
   const tableContent = useMemo(
     () => (
       <DataTable
-        pagination={pagination}
+        pagination={{
+          ...pagination,
+          locale: { selectedCount: actionBarLocale?.selected, ...pagination?.locale },
+        }}
         table={table}
         classNames={classNames}
         expandedRow={expandedRow}
@@ -634,6 +713,7 @@ export function AutoTable<T extends z.ZodObject<z.ZodRawShape>>({
       total,
       stableInitialState,
       pagination,
+      actionBarLocale?.selected,
       classNames,
       expandedRow,
       rowFooter,

@@ -1,10 +1,19 @@
-import type { Column } from '@tanstack/react-table';
+import type { Column, Row, Table } from '@tanstack/react-table';
 import { dataTableConfig } from '@/config/data-table';
 import type {
   ExtendedColumnFilter,
   FilterOperator,
   FilterVariant,
 } from '@/types/data-table';
+
+export function readRowId<T>(row: T, idKey: string): string | undefined {
+  const value = (row as Record<string, unknown>)[idKey];
+  return value === null || value === undefined ? undefined : String(value);
+}
+
+export function getSelectedTableRows<TData>(table: Table<TData>): Row<TData>[] {
+  return table.options.meta?.selectedRows ?? table.getFilteredSelectedRowModel().rows;
+}
 
 export function getColumnPinningStyle<TData>({
   column,

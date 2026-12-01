@@ -11,7 +11,7 @@ import {
   TableHeader,
   TableRow,
 } from '@wordrhyme/shadcn';
-import { getColumnPinningStyle } from '@/lib/data-table';
+import { getColumnPinningStyle, getSelectedTableRows } from '@/lib/data-table';
 import { useDateFormatterVersion } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { DataTableClassNames } from '@/types/data-table';
@@ -181,7 +181,7 @@ export function DataTable<TData>({
       </div>
       <div className="flex flex-col gap-2.5">
         <DataTablePagination table={table} {...pagination} />
-        {actionBar && table.getFilteredSelectedRowModel().rows.length > 0 && actionBar}
+        {actionBar && getSelectedTableRows(table).length > 0 && actionBar}
       </div>
     </div>
   );

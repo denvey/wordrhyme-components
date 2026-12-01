@@ -1,4 +1,3 @@
-import { enUSPagination } from '@/i18n/locale';
 import type { Table } from '@tanstack/react-table';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
 
@@ -12,6 +11,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@wordrhyme/shadcn';
+import { enUSActionBar, enUSPagination } from '@/i18n/locale';
+import { getSelectedTableRows } from '@/lib/data-table';
 import { cn } from '@/lib/utils';
 
 interface DataTablePaginationProps<TData>
@@ -52,6 +53,11 @@ export function DataTablePagination<TData>({
   const total =
     table.options.rowCount ??
     (table.options.manualPagination ? undefined : table.getRowCount());
+  const selectedCount = getSelectedTableRows(table).length;
+  const selectionTotal =
+    table.options.meta?.selectedRows !== undefined
+      ? (total ?? (pageCount === 1 ? table.getFilteredRowModel().rows.length : undefined))
+      : table.getFilteredRowModel().rows.length;
 
   useEffect(() => {
     if (
@@ -129,10 +135,9 @@ export function DataTablePagination<TData>({
         className="flex flex-1 items-center gap-6 whitespace-nowrap text-muted-foreground text-sm"
       >
         <span>
-          {locale.selected(
-            table.getFilteredSelectedRowModel().rows.length,
-            table.getFilteredRowModel().rows.length,
-          )}
+          {selectionTotal === undefined
+            ? (locale.selectedCount ?? enUSActionBar.selected)(selectedCount)
+            : locale.selected(selectedCount, selectionTotal)}
         </span>
         {total !== undefined && <span>{locale.total(total)}</span>}
       </div>
