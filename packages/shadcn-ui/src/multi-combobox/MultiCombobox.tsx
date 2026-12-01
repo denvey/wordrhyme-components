@@ -236,7 +236,12 @@ function DefaultMultiComboboxTrigger({
 }
 
 // Radix mounts this subtree only while the popover is present, including its exit animation.
-function Options({ options, selectedValueSet, selectionMode, onSelect }: {
+function Options({
+  options,
+  selectedValueSet,
+  selectionMode,
+  onSelect,
+}: {
   options: MultiComboboxOption[];
   selectedValueSet: ReadonlySet<string>;
   selectionMode: 'single' | 'multiple';
@@ -258,33 +263,24 @@ function Options({ options, selectedValueSet, selectionMode, onSelect }: {
             disabled={option.disabled}
             onSelect={() => onSelect(option)}
             data-current={isSelected ? 'true' : undefined}
-            className={cn(
-              isSelected && 'bg-accent font-medium text-accent-foreground',
-            )}
+            className={cn(isSelected && 'bg-accent font-medium text-accent-foreground')}
           >
             {isMultiple && (
               <div
                 className={cn(
                   'flex size-4 items-center justify-center rounded-sm border border-primary',
-                  isSelected
-                    ? 'bg-primary text-primary-foreground'
-                    : 'opacity-50',
+                  isSelected ? 'bg-primary text-primary-foreground' : 'opacity-50',
                 )}
               >
                 <Check
-                  className={cn(
-                    'size-4',
-                    isSelected ? 'opacity-100' : 'opacity-0',
-                  )}
+                  className={cn('size-4', isSelected ? 'opacity-100' : 'opacity-0')}
                 />
               </div>
             )}
             {Icon && <Icon className="size-4" />}
             <span className="min-w-0 truncate">{getOptionText(option)}</span>
             {option.count !== undefined && (
-              <span className="ml-auto font-mono text-xs">
-                {option.count}
-              </span>
+              <span className="ml-auto font-mono text-xs">{option.count}</span>
             )}
             {!isMultiple && (
               <Check
