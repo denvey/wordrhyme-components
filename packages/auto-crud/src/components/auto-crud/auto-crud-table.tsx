@@ -927,6 +927,16 @@ function useDynamicFilterOptions(fields?: Fields): DynamicFilterState {
   const timersRef = React.useRef<
     Record<string, ReturnType<typeof setTimeout> | undefined>
   >({});
+  const loadedSourcesRef = React.useRef(
+    new Map<
+      string,
+      {
+        key: string;
+        entry: AutoCrudDataSourceEntry | undefined;
+        search: string | undefined;
+      }
+    >(),
+  );
 
   const sourceEntries = React.useMemo(() => {
     if (!fields) return [];
@@ -1179,6 +1189,7 @@ function useDynamicFilterOptions(fields?: Fields): DynamicFilterState {
 
   React.useEffect(() => {
     if (sourceEntries.length === 0) {
+      loadedSourcesRef.current.clear();
       hasMoreByFieldRef.current = {};
       loadingByFieldRef.current = {};
       optionsByFieldRef.current = {};
@@ -1199,7 +1210,24 @@ function useDynamicFilterOptions(fields?: Fields): DynamicFilterState {
       if (!activeFields.has(field)) clearFieldRequest(field);
     }
 
-    for (const { field } of sourceEntries) {
+    for (const field of loadedSourcesRef.current.keys()) {
+      if (!activeFields.has(field)) loadedSourcesRef.current.delete(field);
+    }
+
+    for (const { field, source } of sourceEntries) {
+      const entry = dataSources.get(source.key);
+      const search = entry?.search ? (searchValues[field] ?? '') : undefined;
+      const previous = loadedSourcesRef.current.get(field);
+      // Presentation updates must not cancel or restart an unchanged lookup.
+      if (
+        previous?.key === source.key &&
+        previous.entry === entry &&
+        previous.search === search
+      ) {
+        continue;
+      }
+
+      loadedSourcesRef.current.set(field, { key: source.key, entry, search });
       loadFieldOptions(field);
     }
   }, [
@@ -1216,6 +1244,8 @@ function useDynamicFilterOptions(fields?: Fields): DynamicFilterState {
       for (const field of Object.keys(controllersRef.current)) {
         clearFieldRequest(field);
       }
+      // Effect replay must be able to reload requests canceled by cleanup.
+      loadedSourcesRef.current.clear();
     },
     [clearFieldRequest],
   );
