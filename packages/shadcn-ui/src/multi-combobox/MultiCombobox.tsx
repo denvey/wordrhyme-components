@@ -263,7 +263,9 @@ function Options({
             disabled={option.disabled}
             onSelect={() => onSelect(option)}
             data-current={isSelected ? 'true' : undefined}
-            className={cn(isSelected && 'bg-accent font-medium text-accent-foreground')}
+            className={cn(
+              !isMultiple && isSelected && 'bg-accent font-medium text-accent-foreground',
+            )}
           >
             {isMultiple && (
               <div
@@ -273,7 +275,10 @@ function Options({
                 )}
               >
                 <Check
-                  className={cn('size-4', isSelected ? 'opacity-100' : 'opacity-0')}
+                  className={cn(
+                    'size-4 text-primary-foreground',
+                    isSelected ? 'opacity-100' : 'opacity-0',
+                  )}
                 />
               </div>
             )}
