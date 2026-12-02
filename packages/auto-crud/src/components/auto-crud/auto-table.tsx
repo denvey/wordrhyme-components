@@ -41,7 +41,7 @@ import { parseAsString, parseAsStringEnum, useQueryState } from '@/hooks/use-url
 import { enUSBatchSearch } from '@/i18n/batch-search';
 import { enUSTableControls } from '@/i18n/locale';
 import { isBatchSearchFilter } from '@/lib/batch-search';
-import { readRowId } from '@/lib/data-table';
+import { getSelectionTotal, readRowId, type RowSelectionScope } from '@/lib/data-table';
 import { AutoTableSimpleFilters } from './auto-table-simple-filters';
 import { AutoTableSearch } from './auto-table-search';
 import {
@@ -142,6 +142,10 @@ export interface AutoTableProps<T extends z.ZodObject<z.ZodRawShape>> extends Pi
   getRowId?: TableOptions<z.infer<T>>['getRowId'];
   /** Business key for row selection. Defaults to id; getRowId takes precedence. */
   idKey?: string;
+  /** @internal Result set supplied by useAutoCrudResource. */
+  selectionScope?: RowSelectionScope<z.infer<T>>;
+  /** Displayed rows are loading or belong to a previous request. */
+  pagePending?: boolean;
   /** Initially expand all rows. Defaults to false; only applies with expandedRow. */
   defaultExpanded?: boolean;
   pageCount?: number;
@@ -217,6 +221,8 @@ export function AutoTable<T extends z.ZodObject<z.ZodRawShape>>({
   data,
   getRowId,
   idKey = 'id',
+  selectionScope,
+  pagePending = false,
   expandedRow,
   rowFooter,
   defaultExpanded = false,
@@ -442,11 +448,13 @@ export function AutoTable<T extends z.ZodObject<z.ZodRawShape>>({
     };
   }, [getRowId, idKey]);
 
+  // TanStack keys its row model by the array reference, including when idKey changes.
+  const keyedData = useMemo(() => data.slice(), [data, idKey]);
   const { table, shallow, debounceMs, throttleMs } = useDataTable({
-    data,
+    data: keyedData,
     columns,
     queryKeys,
-    enableRowSelection,
+    enableRowSelection: enableRowSelection && !pagePending,
     getRowId: resolveRowId,
     getRowCanExpand: () => enableExpansion,
     getExpandedRowModel: enableExpansion ? expandedRowModel : undefined,
@@ -486,29 +494,36 @@ export function AutoTable<T extends z.ZodObject<z.ZodRawShape>>({
     queryKeys?.joinOperator ?? 'joinOperator',
     parseAsString.withDefault('and'),
   );
-  const selectionScope = useMemo(
+  const resultSet = useMemo(
     () =>
-      JSON.stringify([
-        activeResourceId,
-        idKey,
-        enableRowSelection,
-        query,
-        join,
-        filterSignature(filters),
-      ]),
-    [activeResourceId, idKey, enableRowSelection, query, join, filters],
+      selectionScope ??
+      JSON.stringify([query.trim(), join, filterSignature(filters), batchSearch?.filter]),
+    [selectionScope, query, join, filters, batchSearch?.filter],
   );
-  const [previousScope, setPreviousScope] = useState(selectionScope);
-  if (previousScope !== selectionScope) {
-    setPreviousScope(selectionScope);
+  const scope = useMemo(
+    () => ({ activeResourceId, idKey, enableRowSelection, resultSet }),
+    [activeResourceId, idKey, enableRowSelection, resultSet],
+  );
+  const [previousScope, setPreviousScope] = useState(scope);
+  if (previousScope !== scope) {
+    setPreviousScope(scope);
     table.resetRowSelection(true);
   }
 
-  const { rowSelection } = table.getState();
+  const {
+    rowSelection,
+    pagination: { pageIndex },
+  } = table.getState();
   const pageSelection = table.getFilteredSelectedRowModel().rows;
   const retained = useRef<Row<z.infer<T>>[]>([]);
-  const allRowsLoaded = total === undefined ? pageCount === 1 : total === data.length;
+  // Navigation can render before its response. An unchanged array still belongs to its loaded page.
+  const loadedPage = useRef<{ data: typeof data; index: number } | null>(null);
+  const loadedIndex =
+    loadedPage.current?.data === data ? loadedPage.current.index : pageIndex;
+  const allRowsLoaded =
+    !pagePending && getSelectionTotal(table, loadedIndex) === data.length;
   const selectedTableRows: Row<z.infer<T>>[] = useMemo(() => {
+    if (pagePending) return retained.current.filter((row) => rowSelection[row.id]);
     if (allRowsLoaded || pageSelection.length === Object.keys(rowSelection).length) {
       return pageSelection;
     }
@@ -520,20 +535,39 @@ export function AutoTable<T extends z.ZodObject<z.ZodRawShape>>({
     }
     for (const row of pageSelection) rows.set(row.id, row);
     return Array.from(rows.values());
-  }, [allRowsLoaded, pageSelection, rowSelection, getRowId, idKey]);
+  }, [allRowsLoaded, pagePending, pageSelection, rowSelection, getRowId, idKey]);
   table.setOptions((options) => ({
     ...options,
     meta: { ...options.meta, selectedRows: selectedTableRows },
   }));
   useLayoutEffect(() => {
+    loadedPage.current = pagePending ? null : { data, index: loadedIndex };
     retained.current = selectedTableRows;
     // Drop missing page-local rows, or deleted records when the full result is loaded.
-    if (Object.keys(rowSelection).length > selectedTableRows.length) {
+    if (!pagePending && Object.keys(rowSelection).length > selectedTableRows.length) {
       table.setRowSelection(
         Object.fromEntries(selectedTableRows.map((row) => [row.id, true])),
       );
     }
-  }, [table, rowSelection, selectedTableRows]);
+  }, [table, rowSelection, selectedTableRows, pagePending, data, loadedIndex]);
+  useLayoutEffect(
+    () =>
+      selectionScope?.onDelete((deleted) => {
+        const id = readRowId(deleted, idKey);
+        const rows = retained.current.filter(
+          (row) =>
+            row.original === deleted ||
+            (id !== undefined && readRowId(row.original, idKey) === id),
+        );
+        if (!rows.length) return;
+        table.setRowSelection((current) => {
+          const next = { ...current };
+          for (const row of rows) delete next[row.id];
+          return next;
+        });
+      }),
+    [selectionScope, table, idKey],
+  );
   const selectedRows = useMemo(
     () => selectedTableRows.map((row) => row.original),
     [selectedTableRows],
@@ -706,7 +740,8 @@ export function AutoTable<T extends z.ZodObject<z.ZodRawShape>>({
     ),
     [
       table,
-      data,
+      keyedData,
+      pagePending,
       columns,
       getRowId,
       pageCount,

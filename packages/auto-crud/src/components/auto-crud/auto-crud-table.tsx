@@ -3097,6 +3097,12 @@ export function AutoCrudTable<TSchema extends z.ZodObject<z.ZodRawShape>>({
           initialColumnVisibility={tableConfig?.initialColumnVisibility}
           getRowId={tableConfig?.getRowId}
           idKey={resourceIdKey}
+          selectionScope={resource.tableData.selectionScope}
+          pagePending={
+            resource.tableData.isLoading ||
+            resource.tableData.isPlaceholderData ||
+            (Boolean(resource.tableData.error) && resource.tableData.data.length === 0)
+          }
           expandedRow={tableConfig?.expandedRow}
           rowFooter={tableConfig?.rowFooter}
           defaultExpanded={tableConfig?.defaultExpanded}

@@ -12,7 +12,7 @@ import {
   SelectValue,
 } from '@wordrhyme/shadcn';
 import { enUSActionBar, enUSPagination } from '@/i18n/locale';
-import { getSelectedTableRows } from '@/lib/data-table';
+import { getSelectedTableRows, getSelectionTotal } from '@/lib/data-table';
 import { cn } from '@/lib/utils';
 
 interface DataTablePaginationProps<TData>
@@ -56,7 +56,7 @@ export function DataTablePagination<TData>({
   const selectedCount = getSelectedTableRows(table).length;
   const selectionTotal =
     table.options.meta?.selectedRows !== undefined
-      ? (total ?? (pageCount === 1 ? table.getFilteredRowModel().rows.length : undefined))
+      ? getSelectionTotal(table)
       : table.getFilteredRowModel().rows.length;
 
   useEffect(() => {
@@ -135,7 +135,7 @@ export function DataTablePagination<TData>({
         className="flex flex-1 items-center gap-6 whitespace-nowrap text-muted-foreground text-sm"
       >
         <span>
-          {selectionTotal === undefined
+          {selectionTotal === undefined || selectedCount > selectionTotal
             ? (locale.selectedCount ?? enUSActionBar.selected)(selectedCount)
             : locale.selected(selectedCount, selectionTotal)}
         </span>

@@ -1,14 +1,15 @@
 import { useReducer, useCallback, useMemo, useRef, useEffect, useState } from 'react';
 import { z } from 'zod';
 import { toast as sonnerToast } from 'sonner';
-import { hashKey, keepPreviousData } from '@tanstack/react-query';
+import { hashKey, keepPreviousData, replaceEqualDeep } from '@tanstack/react-query';
 import {
   parseAsInteger,
   parseAsString,
   parseAsStringEnum,
   useQueryState,
 } from '@/hooks/use-url-state';
-import { useReadableFilters } from '@/hooks/use-readable-filters';
+import { filterSignature, useReadableFilters } from '@/hooks/use-readable-filters';
+import { createRowSelectionScope, type RowSelectionScope } from '@/lib/data-table';
 import { createTableSchema } from '@/lib/schema-bridge/zod-to-columns';
 import { getSortingStateParser } from '@/lib/parsers';
 import { coerceRowValues } from '@/lib/import';
@@ -310,6 +311,10 @@ export interface UseAutoCrudResourceReturn<
   idKey?: keyof TListItem & string;
   tableData: {
     data: TListItem[];
+    /** @internal Scope of the effective list query and its confirmed deletions. */
+    selectionScope?: RowSelectionScope<TListItem>;
+    /** True while showing rows from the previous request. */
+    isPlaceholderData?: boolean;
     /** @internal Used by AutoCrudTable to refresh saved-view counts. */
     countSource?: ViewCountSource;
     pageCount: number;
@@ -642,18 +647,48 @@ export function useAutoCrudResource<
   useEffect(() => setFiltersReady(!metadataPending), [metadataPending]);
   const listReady = !metadataPending && filtersReady;
 
-  // 构建查询参数
-  const queryInput = useMemo(() => {
-    const autoParams: AutoQueryParams = {
-      page,
-      perPage,
-      sort,
+  // Keep navigation fixed when comparing result sets, including transforms that use offsets or cursors.
+  const firstPageParams = useMemo<AutoQueryParams>(
+    () => ({
+      page: 1,
+      perPage: 10,
+      sort: defaultSorting,
       filters,
       joinOperator,
       ...(search.trim() ? { search: search.trim() } : {}),
-    };
+    }),
+    [defaultSorting, filters, joinOperator, search],
+  );
+  const firstPageInput = useMemo(
+    () => (queryTransform ? queryTransform({ ...firstPageParams }) : firstPageParams),
+    [queryTransform, firstPageParams],
+  );
+  const queryInput = useMemo(() => {
+    if (
+      page === firstPageParams.page &&
+      perPage === firstPageParams.perPage &&
+      sort === firstPageParams.sort
+    )
+      return firstPageInput;
+    const autoParams = { ...firstPageParams, page, perPage, sort };
     return queryTransform ? queryTransform(autoParams) : autoParams;
-  }, [page, perPage, sort, filters, joinOperator, search, queryTransform]);
+  }, [page, perPage, sort, firstPageParams, firstPageInput, queryTransform]);
+  const previousCriteria = useRef<unknown>(undefined);
+  const selectionCriteria = useMemo(() => {
+    const criteria =
+      firstPageInput?.filters === filters
+        ? { ...firstPageInput, filters: filterSignature(filters) }
+        : firstPageInput;
+    // Adapters can use inputs such as bigint with their own query-key serializer.
+    return replaceEqualDeep(previousCriteria.current, criteria);
+  }, [firstPageInput, filters]);
+  useEffect(() => {
+    previousCriteria.current = selectionCriteria;
+  }, [selectionCriteria]);
+  const selectionScope = useMemo(
+    () => createRowSelectionScope<TListItem>(),
+    [router.list, selectionCriteria],
+  );
 
   // tRPC Query 和 Mutations
   // 使用 keepPreviousData 保持旧数据显示，避免分页时的闪烁
@@ -861,10 +896,11 @@ export function useAutoCrudResource<
       return;
     }
     toast.success('删除成功');
+    selectionScope.notifyDeleted(modal.selected);
     dispatch({ type: 'DELETE_SUCCEEDED', payload: modal.selected });
     refreshResource();
     currentHooks?.onSuccess?.('delete', data);
-  }, [modal.selected, idKey, deleteMutation, refreshResource, toast]);
+  }, [modal.selected, idKey, deleteMutation, refreshResource, toast, selectionScope]);
 
   // Handlers: Delete Many
   const deleteMany = useCallback(
@@ -982,6 +1018,8 @@ export function useAutoCrudResource<
     filterState,
     tableData: {
       data: tableRows as TListItem[],
+      selectionScope,
+      isPlaceholderData: Boolean(listQuery.isPlaceholderData),
       countSource: {
         navigationKey: listData && !listQuery.isPlaceholderData ? navigationKey : null,
         refreshVersion,

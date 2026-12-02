@@ -368,6 +368,9 @@ export function createSelectColumn<T>(): ColumnDef<T> {
     header: ({ table }) => (
       <Checkbox
         aria-label="Select all"
+        disabled={
+          !table.getPaginationRowModel().flatRows.some((row) => row.getCanSelect())
+        }
         className="translate-y-0.5"
         checked={
           table.getIsAllPageRowsSelected() ||
@@ -379,6 +382,7 @@ export function createSelectColumn<T>(): ColumnDef<T> {
     cell: ({ row }) => (
       <Checkbox
         aria-label="Select row"
+        disabled={!row.getCanSelect()}
         className="translate-y-0.5"
         checked={row.getIsSelected()}
         onCheckedChange={(value) => row.toggleSelected(!!value)}

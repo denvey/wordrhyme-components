@@ -15,6 +15,42 @@ export function getSelectedTableRows<TData>(table: Table<TData>): Row<TData>[] {
   return table.options.meta?.selectedRows ?? table.getFilteredSelectedRowModel().rows;
 }
 
+/** Stable for one result set. Each mounted table observes its successful deletions. */
+export interface RowSelectionScope<TData> {
+  onDelete: (listener: (deleted: TData) => void) => () => void;
+}
+
+export function createRowSelectionScope<TData>() {
+  const listeners = new Set<(row: TData) => void>();
+  return {
+    onDelete(listener: (row: TData) => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    notifyDeleted(row: TData) {
+      listeners.forEach((listener) => listener(row));
+    },
+  };
+}
+
+/** Infer a total only when the loaded page accounts for the whole result. */
+export function getSelectionTotal<TData>(
+  table: Table<TData>,
+  loadedPageIndex = table.getState().pagination.pageIndex,
+): number | undefined {
+  if (table.options.rowCount !== undefined || !table.options.manualPagination) {
+    return table.getRowCount();
+  }
+  const pages = table.getPageCount();
+  if (pages === 0) return 0;
+  if (pages === 1 && loadedPageIndex === 0) {
+    return table.getFilteredRowModel().rows.length;
+  }
+  return undefined;
+}
+
 export function getColumnPinningStyle<TData>({
   column,
   withBorder = false,
