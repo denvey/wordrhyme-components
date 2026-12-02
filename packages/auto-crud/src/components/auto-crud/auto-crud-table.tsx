@@ -1360,7 +1360,7 @@ function useDynamicResolveOptions(
     requestVersionRef.current = requestVersion;
 
     if (sourceEntries.length === 0) {
-      setOptionsByField({});
+      setOptionsByField((current) => (Object.keys(current).length === 0 ? current : {}));
       return;
     }
 
@@ -1442,7 +1442,9 @@ function useDynamicResolveOptions(
         }
       }
 
-      return next;
+      return Object.keys(next).length === 0 && Object.keys(current).length === 0
+        ? current
+        : next;
     });
 
     for (const sourceEntry of sourceEntries) {
