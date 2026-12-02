@@ -1147,13 +1147,20 @@ function useDynamicFilterOptions(fields?: Fields): DynamicFilterState {
               setFieldLoading(field, false);
             },
             (error: unknown) => {
-              if (controller?.signal.aborted) return;
+              if (
+                requestVersionsRef.current[field] !== requestVersion ||
+                controller?.signal.aborted
+              ) {
+                return;
+              }
+
               console.warn(
                 `[AutoCrud] Failed to load filter data source "${source.key}".`,
                 error,
               );
 
               if (!append) {
+                loadedSourcesRef.current.delete(field);
                 setFieldOptions(field, []);
                 setFieldHasMore(field, false);
                 pageByFieldRef.current = {

@@ -342,6 +342,7 @@ describe('AutoCrudTable dynamic filter dataSource', () => {
     dataSources.unregister('test.dynamic-regions');
     cleanup();
     vi.clearAllMocks();
+    vi.restoreAllMocks();
   });
 
   it('keeps filter-only fields searchable and resettable without showing data columns', async () => {
@@ -426,6 +427,50 @@ describe('AutoCrudTable dynamic filter dataSource', () => {
     await waitFor(() =>
       expect(loader).toHaveBeenCalledWith(expect.objectContaining({ type: 'filter' })),
     );
+  });
+
+  it('retries a failed first page when other filter metadata arrives', async () => {
+    const error = new Error('Temporary network failure');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const loader = vi
+      .fn()
+      .mockRejectedValueOnce(error)
+      .mockResolvedValue([{ value: 'east', label: 'East Dynamic' }]);
+    dataSources.register('test.dynamic-regions', loader);
+
+    const resource = createResource({ data: [] });
+    const filterFields: Fields = {
+      region: {
+        label: 'Dynamic Region',
+        table: false,
+        filter: { variant: 'select', dataSource: 'test.dynamic-regions' },
+      },
+    };
+    const renderTable = (nextFields: Fields) => (
+      <AutoCrudTable
+        schema={schema}
+        resource={resource}
+        fields={nextFields}
+        table={{ filterModes: ['simple'] }}
+      />
+    );
+    const { rerender } = render(renderTable(filterFields));
+    await waitFor(() =>
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('test.dynamic-regions'),
+        error,
+      ),
+    );
+
+    rerender(
+      renderTable({
+        ...filterFields,
+        countries: { filter: { options: [{ value: 'de', label: 'Germany' }] } },
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Dynamic Region' }));
+    expect(await screen.findByText('East Dynamic')).toBeTruthy();
+    expect(loader).toHaveBeenCalledTimes(2);
   });
 
   it('shows the total returned for the current query', () => {
