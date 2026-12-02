@@ -1950,10 +1950,14 @@ tablePagination.register('example.stores', {
 ```
 
 Registrations notify mounted tables. Explicit `table.pagination` takes precedence
-over registration. Page jumps accept only integer pages in the known page range;
-the control is disabled when the page count is unavailable.
+over registration. With `showPageJump`, focus the current page number to select it
+and type a destination. Enter or leaving the field commits a valid page; Escape
+or an invalid entry restores the current page. Clicking a navigation or page-size
+button uses that control directly. The input is disabled when the page count is unavailable.
 
-In `AutoCrudTable`, the jump label follows the existing `locale` unless explicitly overridden.
+The input's accessible name follows `locale.pagination.pageJump` unless
+`pageJumpLabel` overrides it. A custom `pagination.page` formatter can place
+the input within its text by using its optional third argument in place of the page number.
 
 Set `responsive: true` alongside these options to hide the extra controls when
 their measured content does not fit the pagination container. This responds to

@@ -2,6 +2,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { getCoreRowModel, useReactTable } from '@tanstack/react-table';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatDate, setDateFormatter } from '@/lib/format';
+import { zhCN } from '@/i18n/locale';
+import type { TablePaginationOptions } from '@/types/data-table';
 import { DataTable } from './data-table';
 import { DataTablePagination } from './data-table-pagination';
 
@@ -61,6 +63,128 @@ function makeTable(total: number | null = 394) {
     nextPage: vi.fn(),
   };
 }
+
+function PaginatedTable({
+  pagination,
+  pageCount = 7475,
+}: {
+  pagination?: TablePaginationOptions;
+  pageCount?: number;
+}) {
+  const table = useReactTable({
+    columns: [],
+    data: [],
+    getCoreRowModel: getCoreRowModel(),
+    manualPagination: true,
+    initialState: { pagination: { pageIndex: 27, pageSize: 10 } },
+    pageCount,
+  });
+  return <DataTable table={table} pagination={pagination} />;
+}
+
+describe('data table pagination', () => {
+  const pagination = { showPageJump: true, locale: zhCN.pagination };
+  const pageInput = () =>
+    screen.getByRole<HTMLInputElement>('textbox', { name: '跳转到页' });
+
+  it('edits the localized current page in place and commits on Enter or blur', () => {
+    render(<PaginatedTable pagination={pagination} />);
+    const input = pageInput();
+    expect(input.value).toBe('28');
+    expect(input.previousSibling?.textContent).toBe('第 ');
+    expect(input.nextSibling?.textContent).toBe(' / 7475 页');
+    expect(screen.queryByRole('button', { name: '跳转到页' })).toBeNull();
+
+    act(() => input.focus());
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 2]);
+    fireEvent.change(input, { target: { value: '56' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(pageInput().value).toBe('56');
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+    expect(pageInput().value).toBe('57');
+
+    const updated = pageInput();
+    act(() => updated.focus());
+    fireEvent.change(updated, { target: { value: '1' } });
+    expect(screen.getByRole('button', { name: '首页' }).hasAttribute('disabled')).toBe(
+      false,
+    );
+    act(() => updated.blur());
+    expect(screen.getByRole('button', { name: '首页' }).hasAttribute('disabled')).toBe(
+      true,
+    );
+  });
+
+  it('restores invalid or cancelled edits and gives an explicit navigation click priority', () => {
+    render(<PaginatedTable pagination={pagination} />);
+    const input = pageInput();
+    for (const value of ['', '0', '1.5', '7476', 'abc']) {
+      act(() => input.focus());
+      fireEvent.change(input, { target: { value } });
+      act(() => input.blur());
+      expect(input.value).toBe('28');
+    }
+    act(() => input.focus());
+    fireEvent.change(input, { target: { value: '42' } });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(input.value).toBe('28');
+
+    act(() => input.focus());
+    fireEvent.change(input, { target: { value: '56' } });
+    const next = screen.getByRole('button', { name: '下一页' });
+    fireEvent.pointerDown(next);
+    act(() => next.focus());
+    fireEvent.click(next);
+    expect(pageInput().value).toBe('29');
+  });
+
+  it('keeps the read-only default and disables jumping with an unknown page count', () => {
+    const { rerender } = render(<PaginatedTable />);
+    expect(screen.getByText('Page 28 of 7475')).toBeTruthy();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    rerender(
+      <PaginatedTable
+        pageCount={-1}
+        pagination={{ ...pagination, pageJumpLabel: 'Choose page' }}
+      />,
+    );
+    expect(
+      screen.getByRole<HTMLInputElement>('textbox', { name: 'Choose page' }).disabled,
+    ).toBe(true);
+  });
+
+  it('restores the inline field when the full pagination fits again', () => {
+    let resize = () => {};
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(measure: () => void) {
+          resize = measure;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const available = vi.spyOn(Element.prototype, 'clientWidth', 'get');
+    try {
+      render(<PaginatedTable pagination={{ ...pagination, responsive: true }} />);
+      const editor = pageInput().parentElement!;
+      vi.spyOn(editor, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(0, 0, 120, 32),
+      );
+      available.mockReturnValue(100);
+      act(resize);
+      expect(screen.queryByRole('textbox')).toBeNull();
+      expect(screen.getByText('第 28 / 7475 页')).toBeTruthy();
+      available.mockReturnValue(160);
+      act(resize);
+      expect(pageInput().value).toBe('28');
+    } finally {
+      available.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+});
 
 describe('data table pagination with an unknown total', () => {
   function Pager({ rowCount }: { rowCount: number }) {

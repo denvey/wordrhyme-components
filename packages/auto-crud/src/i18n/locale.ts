@@ -52,7 +52,8 @@ export interface TablePaginationLocale {
   selectedCount?: (count: number) => string;
   total: (count: number) => string;
   rowsPerPage: string;
-  page: (page: number, total: number) => string;
+  /** Use pageText in place of the current number when rendering an inline jump field. */
+  page: (page: number, total: number, pageText?: string) => string;
   pageJump: string;
   firstPage: string;
   previousPage: string;
@@ -157,7 +158,7 @@ export const enUSPagination: TablePaginationLocale = {
   selected: (count, total) => `${count} of ${total} row(s) selected.`,
   total: (count) => `Total: ${count}`,
   rowsPerPage: 'Rows per page',
-  page: (page, total) => `Page ${page} of ${total}`,
+  page: (page, total, pageText) => `Page ${pageText ?? page} of ${total}`,
   pageJump: 'Go to page',
   firstPage: 'Go to first page',
   previousPage: 'Go to previous page',
@@ -246,7 +247,7 @@ export const zhCN: AutoCrudLocale = {
     selected: (count, total) => `已选择 ${total} 条中的 ${count} 条`,
     total: (count) => `共 ${count} 条`,
     rowsPerPage: '每页条数',
-    page: (page, total) => `第 ${page} / ${total} 页`,
+    page: (page, total, pageText) => `第 ${pageText ?? page} / ${total} 页`,
     pageJump: '跳转到页',
     firstPage: '首页',
     previousPage: '上一页',
@@ -447,7 +448,7 @@ export const jaJP: AutoCrudLocale = {
     selected: (count, total) => `${total} 件中 ${count} 件を選択`,
     total: (count) => `合計: ${count}`,
     rowsPerPage: 'ページあたりの行数',
-    page: (page, total) => `${page} / ${total} ページ`,
+    page: (page, total, pageText) => `${pageText ?? page} / ${total} ページ`,
     pageJump: 'ページへ移動',
     firstPage: '最初のページ',
     previousPage: '前のページ',
@@ -566,7 +567,7 @@ export const koKR: AutoCrudLocale = {
     selected: (count, total) => `${total}개 중 ${count}개 선택됨`,
     total: (count) => `전체: ${count}`,
     rowsPerPage: '페이지당 행 수',
-    page: (page, total) => `${page} / ${total} 페이지`,
+    page: (page, total, pageText) => `${pageText ?? page} / ${total} 페이지`,
     pageJump: '페이지로 이동',
     firstPage: '첫 페이지',
     previousPage: '이전 페이지',
@@ -686,7 +687,7 @@ export const frFR: AutoCrudLocale = {
     selected: (count, total) => `${count} ligne(s) sélectionnée(s) sur ${total}.`,
     total: (count) => `Total : ${count}`,
     rowsPerPage: 'Lignes par page',
-    page: (page, total) => `Page ${page} sur ${total}`,
+    page: (page, total, pageText) => `Page ${pageText ?? page} sur ${total}`,
     pageJump: 'Aller à la page',
     firstPage: 'Première page',
     previousPage: 'Page précédente',
@@ -807,7 +808,7 @@ export const deDE: AutoCrudLocale = {
     selected: (count, total) => `${count} von ${total} Zeile(n) ausgewählt.`,
     total: (count) => `Gesamt: ${count}`,
     rowsPerPage: 'Zeilen pro Seite',
-    page: (page, total) => `Seite ${page} von ${total}`,
+    page: (page, total, pageText) => `Seite ${pageText ?? page} von ${total}`,
     pageJump: 'Zur Seite springen',
     firstPage: 'Erste Seite',
     previousPage: 'Vorherige Seite',
@@ -929,7 +930,7 @@ export const esES: AutoCrudLocale = {
     selected: (count, total) => `${count} de ${total} fila(s) seleccionada(s).`,
     total: (count) => `Total: ${count}`,
     rowsPerPage: 'Filas por página',
-    page: (page, total) => `Página ${page} de ${total}`,
+    page: (page, total, pageText) => `Página ${pageText ?? page} de ${total}`,
     pageJump: 'Ir a la página',
     firstPage: 'Primera página',
     previousPage: 'Página anterior',
