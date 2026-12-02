@@ -2279,47 +2279,185 @@ describe('auto-crud table toolbar resolver', () => {
     expect((note as HTMLInputElement).value).toBe('Unsaved note');
   });
 
-  it('refreshes selected row ids when data changes without changing selected count', async () => {
+  it('retains selections by resource idKey across pages for the toolbar, batch actions and export', async () => {
     const toolbarResolver = vi.fn<AutoCrudToolbarResolver>((_targetId, ownerActions) => [
       ...ownerActions,
     ]);
     setToolbarResolver(toolbarResolver);
 
+    const onExport = vi.fn();
+    const runBatch = vi.fn();
+    const first = { id: 'same', spuId: 'spu-1', region: 'west' };
+    const second = { id: 'same', spuId: 'spu-2', region: 'east' };
+    const page = (row: Row) => {
+      const resource = createResource({ idKey: 'spuId', data: [row], total: 2 });
+      resource.tableData.pageCount = 2;
+      return (
+        <AutoCrudTable
+          id="com.wordrhyme.shop.products"
+          schema={schema}
+          resource={resource}
+          onExport={onExport}
+          toolbar={[{ type: 'export' }]}
+          actions={{
+            batch: [
+              {
+                type: 'custom',
+                component: ({ rows }) => (
+                  <button onClick={() => runBatch(rows)}>Process selection</button>
+                ),
+              },
+            ],
+          }}
+        />
+      );
+    };
+    const { rerender } = render(page(first));
+    const check = (name: string) => screen.getByRole('checkbox', { name });
+    const navigate = async (button: string, row: Row) => {
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: button }));
+      });
+      rerender(page(row));
+    };
+    fireEvent.click(check('Select row'));
+    await navigate('下一页', second);
+    expect(check('Select row').getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByText('已选择 2 条中的 1 条')).toBeTruthy();
+    fireEvent.click(check('Select all'));
+    expect(toolbarResolver.mock.lastCall?.[2].selectedRowIds).toEqual(['spu-1', 'spu-2']);
+    fireEvent.click(screen.getByRole('button', { name: 'Process selection' }));
+    expect(runBatch).toHaveBeenLastCalledWith([first, second]);
+    await act(async () => {
+      await toolbarResolver.mock.lastCall?.[2].exportData?.();
+    });
+    expect(onExport).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: 'selected', rows: [first, second] }),
+    );
+
+    fireEvent.click(check('Select all'));
+    expect(toolbarResolver.mock.lastCall?.[2].selectedRowIds).toEqual(['spu-1']);
+    const updated = { ...first, region: 'north' };
+    await navigate('上一页', updated);
+    expect(check('Select row').getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Process selection' }));
+    expect(runBatch).toHaveBeenLastCalledWith([updated]);
+    await navigate('下一页', second);
+    fireEvent.click(screen.getByRole('button', { name: '清空选择' }));
+    await navigate('上一页', first);
+    expect(check('Select row').getAttribute('aria-checked')).toBe('false');
+    expect(toolbarResolver.mock.lastCall?.[2].selectedRowIds).toEqual([]);
+  });
+
+  it.each(['export', 'delete'] as const)(
+    'uses all explicitly selected records for built-in %s',
+    (action) => {
+      const download = vi
+        .spyOn(exportUtils, 'exportAllToCSV')
+        .mockImplementation(() => {});
+      try {
+        const first = { id: 'a', region: 'west' };
+        const second = { id: 'b', region: 'east' };
+        const resource = createResource();
+        const page = (row: Row) => (
+          <AutoCrudTable
+            schema={schema}
+            resource={{
+              ...resource,
+              tableData: { ...resource.tableData, pageCount: 2, data: [row] },
+            }}
+            fields={{ region: { format: (value) => String(value).toUpperCase() } }}
+            actions={{ batch: [{ type: action, label: 'Run batch action' }] }}
+          />
+        );
+        const { rerender } = render(page(first));
+        const select = () =>
+          fireEvent.click(screen.getByRole('checkbox', { name: 'Select row' }));
+        select();
+        rerender(page(second));
+        select();
+        fireEvent.click(screen.getByRole('button', { name: 'Run batch action' }));
+        if (action === 'export') {
+          expect(download).toHaveBeenCalledWith(
+            [
+              expect.objectContaining({ id: 'a', region: 'WEST' }),
+              expect.objectContaining({ id: 'b', region: 'EAST' }),
+            ],
+            expect.objectContaining({
+              headers: expect.arrayContaining(['id', 'region']),
+            }),
+          );
+        } else {
+          expect(screen.getByRole('alertdialog').textContent).toContain('2 条记录');
+          fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+          expect(resource.handlers.deleteMany).toHaveBeenCalledWith([first, second]);
+          rerender(page(first));
+          expect(
+            screen
+              .getByRole('checkbox', { name: 'Select row' })
+              .getAttribute('aria-checked'),
+          ).toBe('false');
+        }
+      } finally {
+        download.mockRestore();
+      }
+    },
+  );
+
+  it('drops unkeyed off-page rows and resets selection when the query or resource changes', () => {
+    const selected = vi.fn();
+    const rows = [{ id: '1', spuId: 'key' }, { id: '2' }];
+    const page = (resourceId: string, data: Row[]) => (
+      <AutoTable
+        schema={schema}
+        resourceId={resourceId}
+        data={data}
+        idKey="spuId"
+        pageCount={2}
+        onSelectedRowsChange={selected}
+      />
+    );
+    const { rerender } = render(page('first', rows));
+    const select = () =>
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
+    select();
+    expect(selected).toHaveBeenLastCalledWith(rows);
+    rerender(page('first', [{ id: '3' }]));
+    expect(selected).toHaveBeenLastCalledWith([rows[0]]);
+    expect(
+      screen.getByRole('checkbox', { name: 'Select row' }).getAttribute('aria-checked'),
+    ).toBe('false');
+    rerender(page('first', rows));
+    act(() => {
+      window.history.replaceState(null, '', '/stores?region=east');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(selected).toHaveBeenLastCalledWith([]);
+    select();
+    rerender(page('second', rows));
+    expect(selected).toHaveBeenLastCalledWith([]);
+  });
+
+  it('removes a deleted record when the server returns the complete result', () => {
+    const onSelectedRowsChange = vi.fn();
+    const data = [{ id: '1' }, { id: '2' }];
     const { rerender } = render(
-      <AutoCrudTable
-        id="com.wordrhyme.shop.products"
+      <AutoTable
         schema={schema}
-        resource={createResource({
-          idKey: 'spuId',
-          data: [{ id: '1', spuId: 'spu-1', region: 'west' }],
-        })}
-        toolbar={[{ type: 'export' }]}
+        data={data}
+        onSelectedRowsChange={onSelectedRowsChange}
       />,
     );
-
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select row' }));
-
-    await waitFor(() => {
-      const lastCall = toolbarResolver.mock.calls[toolbarResolver.mock.calls.length - 1];
-      expect(lastCall?.[2].selectedRowIds).toEqual(['spu-1']);
-    });
-
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
+    const remaining = data.slice(1);
     rerender(
-      <AutoCrudTable
-        id="com.wordrhyme.shop.products"
+      <AutoTable
         schema={schema}
-        resource={createResource({
-          idKey: 'spuId',
-          data: [{ id: '2', spuId: 'spu-2', region: 'east' }],
-        })}
-        toolbar={[{ type: 'export' }]}
+        data={remaining}
+        onSelectedRowsChange={onSelectedRowsChange}
       />,
     );
-
-    await waitFor(() => {
-      const lastCall = toolbarResolver.mock.calls[toolbarResolver.mock.calls.length - 1];
-      expect(lastCall?.[2].selectedRowIds).toEqual(['spu-2']);
-    });
+    expect(onSelectedRowsChange).toHaveBeenLastCalledWith(remaining);
   });
 
   it('keeps toolbar behavior unchanged when no hook is injected', () => {

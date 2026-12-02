@@ -28,6 +28,8 @@ export interface TablePaginationOptions {
 declare module '@tanstack/react-table' {
   // biome-ignore lint/correctness/noUnusedVariables: TData is used in the TableMeta interface
   interface TableMeta<TData extends RowData> {
+    /** Selected records retained by AutoTable across server pages. */
+    selectedRows?: Row<TData>[];
     queryKeys?: QueryKeys;
     queryStateOptions?: import('@/hooks/use-url-state').UrlStateOptions;
     filterState?: TableFilterState<TData>;

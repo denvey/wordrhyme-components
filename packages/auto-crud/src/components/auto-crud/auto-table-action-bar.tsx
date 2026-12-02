@@ -27,6 +27,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@wordrhyme/shadcn';
+import { getSelectedTableRows } from '@/lib/data-table';
 import { exportTableToCSV } from '@/lib/export';
 import { positionActions, type ActionPosition } from '@/position';
 
@@ -152,7 +153,7 @@ export function AutoTableActionBar<TData>({
   deleteConfirmation = DEFAULT_DELETE_CONFIRMATION,
 }: AutoTableActionBarProps<TData>) {
   const locale = React.useMemo(() => ({ ...enUSActionBar, ...localeProp }), [localeProp]);
-  const rows = table.getFilteredSelectedRowModel().rows;
+  const rows = getSelectedTableRows(table);
   const selectedRows = React.useMemo(() => rows.map((row) => row.original), [rows]);
   const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
 
@@ -163,7 +164,7 @@ export function AutoTableActionBar<TData>({
   }, [selectedRows.length]);
 
   const clearSelection = React.useCallback(() => {
-    table.toggleAllRowsSelected(false);
+    table.resetRowSelection(true);
   }, [table]);
 
   const actionContext = React.useMemo<BatchActionContext<TData>>(

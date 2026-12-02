@@ -1,10 +1,55 @@
-import type { Column } from '@tanstack/react-table';
+import type { Column, Row, Table } from '@tanstack/react-table';
 import { dataTableConfig } from '@/config/data-table';
 import type {
   ExtendedColumnFilter,
   FilterOperator,
   FilterVariant,
 } from '@/types/data-table';
+
+export function readRowId<T>(row: T, idKey: string): string | undefined {
+  const value = (row as Record<string, unknown>)[idKey];
+  return value === null || value === undefined ? undefined : String(value);
+}
+
+export function getSelectedTableRows<TData>(table: Table<TData>): Row<TData>[] {
+  return table.options.meta?.selectedRows ?? table.getFilteredSelectedRowModel().rows;
+}
+
+/** Stable for one result set. Each mounted table observes its successful deletions. */
+export interface RowSelectionScope<TData> {
+  onDelete: (listener: (deleted: TData) => void) => () => void;
+}
+
+export function createRowSelectionScope<TData>() {
+  const listeners = new Set<(row: TData) => void>();
+  return {
+    onDelete(listener: (row: TData) => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    notifyDeleted(row: TData) {
+      listeners.forEach((listener) => listener(row));
+    },
+  };
+}
+
+/** Infer a total only when the loaded page accounts for the whole result. */
+export function getSelectionTotal<TData>(
+  table: Table<TData>,
+  loadedPageIndex = table.getState().pagination.pageIndex,
+): number | undefined {
+  if (table.options.rowCount !== undefined || !table.options.manualPagination) {
+    return table.getRowCount();
+  }
+  const pages = table.getPageCount();
+  if (pages === 0) return 0;
+  if (pages === 1 && loadedPageIndex === 0) {
+    return table.getFilteredRowModel().rows.length;
+  }
+  return undefined;
+}
 
 export function getColumnPinningStyle<TData>({
   column,

@@ -48,6 +48,8 @@ export interface TableControlsLocale {
 
 export interface TablePaginationLocale {
   selected: (count: number, total: number) => string;
+  /** Selection summary when the server omits the total across pages. */
+  selectedCount?: (count: number) => string;
   total: (count: number) => string;
   rowsPerPage: string;
   page: (page: number, total: number) => string;

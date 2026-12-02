@@ -1,4 +1,5 @@
 import type { Table } from '@tanstack/react-table';
+import { getSelectedTableRows } from './data-table';
 import { dataToCSV } from './import';
 
 /** Snapshot rendered business columns without changing the legacy CSV column policy. */
@@ -55,18 +56,16 @@ export function exportTableToCSV<TData>(
 
   const csvContent = [
     headers.join(','),
-    ...(onlySelected
-      ? table.getFilteredSelectedRowModel().rows
-      : table.getRowModel().rows
-    ).map((row) =>
-      headers
-        .map((header) => {
-          const cellValue = row.getValue(header);
-          return typeof cellValue === 'string'
-            ? `"${cellValue.replace(/"/g, '""')}"`
-            : cellValue;
-        })
-        .join(','),
+    ...(onlySelected ? getSelectedTableRows(table) : table.getRowModel().rows).map(
+      (row) =>
+        headers
+          .map((header) => {
+            const cellValue = row.getValue(header);
+            return typeof cellValue === 'string'
+              ? `"${cellValue.replace(/"/g, '""')}"`
+              : cellValue;
+          })
+          .join(','),
     ),
   ].join('\n');
 
