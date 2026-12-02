@@ -45,8 +45,14 @@ export function DataTablePagination<TData>({
     ? 'absolute invisible pointer-events-none left-0 top-0'
     : undefined;
   const { pageIndex, pageSize } = table.getState().pagination;
+  const currentPage = pageIndex + 1;
   const pageCount = table.getPageCount();
   const knownPageCount = pageCount >= 0;
+  const pageSlot = '{currentPage}';
+  const [beforeInput, afterInput] =
+    showPageJump && knownPageCount
+      ? locale.page(currentPage, pageCount, pageSlot).split(pageSlot)
+      : [];
   const canJump = Number.isFinite(pageCount) && pageCount > 0;
   const canGoNext =
     table.getCanNextPage() && (knownPageCount || table.options.data.length >= pageSize);
@@ -80,12 +86,11 @@ export function DataTablePagination<TData>({
       return (
         children.reduce((sum, child) => {
           const style = getComputedStyle(child);
-          // Measure the form inside the jump wrapper even while the wrapper is clipped.
+          // Measure the full page editor even when compact mode shows its read-only label.
+          const measured = jump?.parentElement === child ? jump : child;
           return (
             sum +
-            (child === nav || child === jump
-              ? width(child)
-              : child.getBoundingClientRect().width) +
+            (child === nav ? width(nav) : measured.getBoundingClientRect().width) +
             (parseFloat(style.marginLeft) || 0) +
             (parseFloat(style.marginRight) || 0)
           );
@@ -113,7 +118,7 @@ export function DataTablePagination<TData>({
       ...info.children,
       ...group.children,
       ...nav.children,
-      ...(jump?.children ?? []),
+      ...(jump ? [jump] : []),
     ])
       observer.observe(node);
     measure();
@@ -143,6 +148,18 @@ export function DataTablePagination<TData>({
       </div>
       <div
         ref={controls}
+        onPointerDownCapture={(event) => {
+          // An explicit navigation or page-size click takes precedence over a pending edit.
+          const input = event.currentTarget.ownerDocument.activeElement;
+          if (
+            input instanceof HTMLInputElement &&
+            pageJump.current?.contains(input) &&
+            event.target instanceof Element &&
+            event.target.closest('button')
+          ) {
+            input.value = String(currentPage);
+          }
+        }}
         className={cn(
           'flex items-center gap-4 sm:gap-6 lg:gap-8',
           responsive
@@ -171,56 +188,55 @@ export function DataTablePagination<TData>({
           </Select>
         </div>
         <div className="flex items-center justify-center font-medium text-sm">
-          {knownPageCount ? locale.page(pageIndex + 1, pageCount) : pageIndex + 1}
-        </div>
-        {showPageJump && (
-          <div
-            ref={pageJump}
-            className={
-              hideExtras
-                ? 'pointer-events-none absolute inset-x-0 top-0 invisible overflow-hidden'
-                : undefined
-            }
-            aria-hidden={hideExtras || undefined}
-          >
-            <form
-              className="flex w-max items-center gap-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const page = Number(new FormData(event.currentTarget).get('page'));
-                if (canJump && Number.isInteger(page) && page >= 1 && page <= pageCount) {
-                  table.setPageIndex(page - 1);
-                }
-              }}
+          {(!showPageJump || hideExtras) &&
+            (knownPageCount ? locale.page(currentPage, pageCount) : currentPage)}
+          {showPageJump && (
+            <div
+              ref={pageJump}
+              className={cn(
+                'flex w-max items-center gap-1 whitespace-nowrap',
+                hiddenClass,
+              )}
+              aria-hidden={hideExtras || undefined}
             >
-              <label className="flex items-center gap-2 whitespace-nowrap text-sm">
-                {jumpLabel}
-                <Input
-                  key={`${pageIndex}-${pageCount}`}
-                  name="page"
-                  type="number"
-                  min={1}
-                  max={canJump ? pageCount : undefined}
-                  step={1}
-                  required
-                  defaultValue={pageIndex + 1}
-                  disabled={!canJump}
-                  className="h-8 w-20"
-                />
-              </label>
-              <Button
-                type="submit"
-                variant="outline"
-                size="icon"
-                className="size-8"
-                disabled={!canJump}
+              {beforeInput}
+              <Input
+                key={`${pageIndex}-${pageCount}`}
                 aria-label={jumpLabel}
-              >
-                <ChevronRight />
-              </Button>
-            </form>
-          </div>
-        )}
+                type="text"
+                inputMode="numeric"
+                enterKeyHint="go"
+                defaultValue={currentPage}
+                disabled={!canJump || hideExtras}
+                className="h-8 min-w-10 px-1 text-center tabular-nums"
+                style={{ width: `calc(${String(pageCount).length}ch + 1rem)` }}
+                onFocus={(event) => event.currentTarget.select()}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter' && event.key !== 'Escape') return;
+                  event.preventDefault();
+                  if (event.key === 'Escape')
+                    event.currentTarget.value = String(currentPage);
+                  event.currentTarget.blur();
+                }}
+                onBlur={(event) => {
+                  const input = event.currentTarget;
+                  const value = input.value;
+                  const page = Number(value);
+                  input.value = String(currentPage);
+                  if (
+                    /^\d+$/.test(value) &&
+                    page >= 1 &&
+                    page <= pageCount &&
+                    page !== currentPage
+                  ) {
+                    table.setPageIndex(page - 1);
+                  }
+                }}
+              />
+              {afterInput}
+            </div>
+          )}
+        </div>
         <div ref={navigation} className="flex items-center space-x-2">
           <Button
             aria-label={locale.firstPage}

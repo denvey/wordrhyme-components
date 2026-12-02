@@ -20,8 +20,9 @@ export interface TablePaginationOptions {
   alwaysShowFirstLast?: boolean;
   /** Hide optional controls when their measured content does not fit the container. */
   responsive?: boolean;
-  /** Show an input to jump to a known page; defaults to false. */
+  /** Make the current page number editable; defaults to false. */
   showPageJump?: boolean;
+  /** Accessible name of the page number input. */
   pageJumpLabel?: string;
 }
 
