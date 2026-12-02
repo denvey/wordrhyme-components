@@ -1,5 +1,11 @@
 # @wordrhyme/auto-crud
 
+## 1.24.0
+
+### Minor Changes
+
+- 3c95f79: Keep selected records across server-paginated pages for batch actions, selection counts, and exports. The header checkbox still selects the current page.
+
 ## 1.23.3
 
 ### Patch Changes
