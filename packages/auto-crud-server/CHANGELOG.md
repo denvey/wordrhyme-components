@@ -1,5 +1,11 @@
 # @wordrhyme/auto-crud-server
 
+## 2.5.0
+
+### Minor Changes
+
+- ef58457: Support server-selected table columns for CRUD lists. Projected lists use their own row schema and skip extension enrichment while retaining list permissions, filtering, and pagination.
+
 ## 2.4.0
 
 ### Minor Changes

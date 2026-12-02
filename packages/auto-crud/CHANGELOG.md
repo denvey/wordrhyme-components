@@ -1,5 +1,12 @@
 # @wordrhyme/auto-crud
 
+## 1.24.1
+
+### Patch Changes
+
+- 3f8be79: Keep the selected row count on one line and allow batch actions to scroll horizontally when the toolbar reaches the viewport width.
+- 90a0996: Edit the current page number directly when page jumping is enabled. Enter or leaving the field applies a valid page, and Escape cancels the edit.
+
 ## 1.24.0
 
 ### Minor Changes
