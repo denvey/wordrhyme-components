@@ -157,10 +157,21 @@ export interface ListResult<TSelect> {
 /** A passthrough index signature alone does not declare a total field. */
 type DeclaredListTotal<TInput> = Extract<Required<TInput>, { total: unknown }>['total'];
 
-export type ListPageResult<TSelect, TInput extends ListInput> =
+type ListPagination<TInput extends ListInput> =
   false extends DeclaredListTotal<TInput>
-    ? Omit<ListResult<TSelect>, 'total'> & { total?: number }
-    : ListResult<TSelect>;
+    ? Omit<ListResult<never>, 'data' | 'total'> & { total?: number }
+    : Omit<ListResult<never>, 'data'>;
+
+/** `projected` is server-only: preserve it when transforming middleware results. */
+export type ListPageResult<
+  TSelect,
+  TInput extends ListInput,
+  TListSelect = never,
+> = ListPagination<TInput> &
+  (
+    | { data: TSelect[]; projected?: false }
+    | ([TListSelect] extends [never] ? never : { data: TListSelect[]; projected: true })
+  );
 
 /**
  * 单条查询输入类型
@@ -351,10 +362,11 @@ export interface ListMiddlewareParams<
   TContext,
   TSelect,
   TListInput extends ListInput = ListInput,
+  TListSelect = never,
 > {
   ctx: TContext;
   input: TListInput;
-  next: (input?: TListInput) => Promise<ListPageResult<TSelect, TListInput>>;
+  next: (input?: TListInput) => Promise<ListPageResult<TSelect, TListInput, TListSelect>>;
 }
 
 export interface GetMiddlewareParams<
@@ -468,13 +480,14 @@ export interface CrudMiddleware<
   TListInput extends ListInput = ListInput,
   TGetInput extends GetInput = GetInput,
   TExportInput extends ExportInput = ExportInput,
+  TListSelect = never,
 > {
   /**
    * 列表查询包装器
    */
   list?: (
-    params: ListMiddlewareParams<TContext, TSelect, TListInput>,
-  ) => Promise<ListPageResult<TSelect, TListInput>>;
+    params: ListMiddlewareParams<TContext, TSelect, TListInput, NoInfer<TListSelect>>,
+  ) => Promise<ListPageResult<TSelect, TListInput, NoInfer<TListSelect>>>;
 
   /** Batch counts use list authorization, but do not run row enrichment. */
   counts?: (params: {
@@ -618,6 +631,12 @@ export type ProcedureConfig = AnyProcedure | ProcedureMap | ProcedureFactory;
 // 统一配置类型（v2.0）
 // ============================================================
 
+type CrudQueryOptions<TTable extends PgTable> = {
+  where?: SQL;
+  orderBy?: SQL[];
+  select?: Partial<TTable['_']['columns']>;
+};
+
 /**
  * CRUD Router 配置
  *
@@ -658,6 +677,7 @@ export interface CrudRouterConfig<
   TListInput extends ListInput = ListInput,
   TGetInput extends GetInput = GetInput,
   TExportInput extends ExportInput = ExportInput,
+  TListSelect = never,
 > {
   // ========== 必填配置 ==========
 
@@ -724,6 +744,12 @@ export interface CrudRouterConfig<
   /** 查询返回 Schema */
   selectSchema?: z.ZodType<TSelect>;
 
+  /** Row schema used only when query.select projects a list request.
+   * Other requests use selectSchema. In middleware, check result.projected before
+   * reading fields that may be absent from the projected row shape.
+   */
+  listSelectSchema?: z.ZodType<TListSelect>;
+
   /**
    * 列表查询输入 Schema（可选）
    * - 默认使用内置基础列表输入：page、perPage、sort、filters、joinOperator
@@ -759,12 +785,14 @@ export interface CrudRouterConfig<
 
   /** Additional request conditions, ANDed before count/pagination/export limits.
    * orderBy, when provided, replaces the normal ordering. Scope and guards still apply.
+   * For list only, select reads a nonempty subset of the table's columns under their
+   * original field names. It requires listSelectSchema and skips extension enrichment.
    */
   query?: (params: {
     ctx: TContext;
     input: TListInput | TExportInput;
     operation: 'list' | 'export';
-  }) => { where?: SQL; orderBy?: SQL[] } | Promise<{ where?: SQL; orderBy?: SQL[] }>;
+  }) => CrudQueryOptions<TTable> | Promise<CrudQueryOptions<TTable>>;
 
   /**
    * Procedure 配置（统一字段）
@@ -957,7 +985,8 @@ export interface CrudRouterConfig<
     TUpdate,
     TListInput,
     TGetInput,
-    TExportInput
+    TExportInput,
+    NoInfer<TListSelect>
   >;
 }
 
