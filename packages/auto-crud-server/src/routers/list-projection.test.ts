@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { jsonb, pgTable, text } from 'drizzle-orm/pg-core';
 import { drizzle } from 'drizzle-orm/pg-proxy';
 import { z } from 'zod';
@@ -63,9 +63,7 @@ function extensions() {
 }
 
 function project({ input, operation }: { input: object; operation: string }) {
-  return operation === 'list' && 'fields' in input && input.fields
-    ? { select, enrich: false }
-    : {};
+  return operation === 'list' && 'fields' in input && input.fields ? { select } : {};
 }
 
 describe('list SQL projections', () => {
@@ -198,8 +196,48 @@ describe('list SQL projections', () => {
 
     await expect(caller.list({})).rejects.toMatchObject({
       code: 'INTERNAL_SERVER_ERROR',
+      cause: { issues: [expect.objectContaining({ path: ['data', 0, 'title'] })] },
     });
   });
+
+  it('only runs the row validator for the selected output shape', async () => {
+    const { db } = database();
+    const checkFullRow = vi.fn(async () => true);
+    const checkProjectedRow = vi.fn(async () => true);
+    const caller = createCrudRouter({
+      ...config,
+      selectSchema: schema.extend({ id: schema.shape.id.refine(checkFullRow) }),
+      listSelectSchema: projectionSchema.refine(checkProjectedRow),
+      query: project,
+    }).createCaller({ db } as any) as Caller;
+
+    await caller.list(projectionInput);
+    expect(checkFullRow).not.toHaveBeenCalled();
+    expect(checkProjectedRow).toHaveBeenCalledOnce();
+
+    await caller.list({});
+    expect(checkFullRow).toHaveBeenCalledOnce();
+    expect(checkProjectedRow).toHaveBeenCalledOnce();
+  });
+
+  it.each([{}, { orderId: table.id }, { id: table.title }, { id: sql`'computed'` }])(
+    'rejects invalid column selections before querying',
+    async (selection) => {
+      const { db, queries } = database();
+      const caller = createCrudRouter({
+        ...config,
+        // Exercise the runtime boundary with a selection from an untyped consumer.
+        query: () => ({ select: selection as unknown as typeof select }),
+      }).createCaller({ db } as any) as Caller;
+
+      await expect(caller.list(projectionInput)).rejects.toMatchObject({
+        code: 'INTERNAL_SERVER_ERROR',
+        message:
+          'List projections require table columns under their original field names',
+      });
+      expect(queries).toHaveLength(0);
+    },
+  );
 
   it('requires an explicit projection output schema', async () => {
     const { db } = database();
@@ -213,12 +251,12 @@ describe('list SQL projections', () => {
     });
   });
 
-  it('keeps get and export full output and enrichment even if query returns list-only options', async () => {
+  it('keeps get and export full output and enrichment even if query returns select', async () => {
     const { db, queries } = database();
     const crudExtensions = extensions();
     const caller = createCrudRouter({
       ...config,
-      query: () => ({ select, enrich: false }),
+      query: () => ({ select }),
     }).createCaller({ db, crudExtensions } as any) as Caller;
 
     const item = await caller.get(row.id);

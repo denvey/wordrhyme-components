@@ -1369,9 +1369,8 @@ createCrudRouter({
 ### 服务端列表字段投影
 
 `query.select` 可以在保留 list 权限、过滤和分页链路的情况下减少 SQL 查询列。
-启用时必须同时声明 `listSelectSchema`；普通列表使用完整 `selectSchema`，投影列表
-只使用 `listSelectSchema` 校验，不会在两个 schema 之间回退。`enrich: false` 可跳过
-扩展字段补充；省略它仍沿用原有补充流程。get 和 export 不受这两个 list 专用选项影响。
+至少选择一个本表列，键名沿用表字段名，并同时声明 `listSelectSchema`。投影列表只用
+`listSelectSchema` 校验，并跳过扩展字段补充。普通列表、get 和 export 沿用完整行和扩展字段。
 
 ```typescript
 const listSelectSchema = orderSelectSchema.pick({ id: true, lineItems: true }).strict();
@@ -1383,7 +1382,7 @@ createCrudRouter({
   listInputSchema: baseListInputSchema.extend({ snapshotOnly: z.boolean().optional() }),
   query: ({ input, operation }) =>
     operation === 'list' && 'snapshotOnly' in input && input.snapshotOnly
-      ? { select: { id: orders.id, lineItems: orders.lineItems }, enrich: false }
+      ? { select: { id: orders.id, lineItems: orders.lineItems } }
       : {},
   middleware: {
     list: async ({ next }) => {

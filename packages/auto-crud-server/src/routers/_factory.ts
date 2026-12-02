@@ -1510,7 +1510,7 @@ export function createCrudRouter<
   });
   const listOutputSchema = config.listSelectSchema
     ? z
-        .union([
+        .discriminatedUnion('projected', [
           fullListOutputSchema.extend({ projected: z.literal(false).optional() }),
           fullListOutputSchema.extend({
             data: z.array(config.listSelectSchema),
@@ -1908,17 +1908,35 @@ export function createCrudRouter<
               input: listInput,
               operation: 'list',
             });
-            if (extra?.select && !config.listSelectSchema) {
-              throw new TRPCError({
-                code: 'INTERNAL_SERVER_ERROR',
-                message: 'List projections require listSelectSchema',
-              });
+            const select = extra?.select;
+            if (select) {
+              if (!config.listSelectSchema) {
+                throw new TRPCError({
+                  code: 'INTERNAL_SERVER_ERROR',
+                  message: 'List projections require listSelectSchema',
+                });
+              }
+              const fields = Object.entries(select);
+              const columns = getTableColumns(table);
+              if (
+                fields.length === 0 ||
+                fields.some(
+                  ([key, column]) =>
+                    !Object.hasOwn(columns, key) || columns[key] !== column,
+                )
+              ) {
+                throw new TRPCError({
+                  code: 'INTERNAL_SERVER_ERROR',
+                  message:
+                    'List projections require table columns under their original field names',
+                });
+              }
             }
             const { effectiveInput, where: baseWhere } = await queryWhere(ctx, listInput);
             const where = combineConditions(baseWhere, extra?.where);
             const offset = (effectiveInput.page - 1) * effectiveInput.perPage;
 
-            let query = (extra?.select ? ctx.db.select(extra.select) : ctx.db.select())
+            let query = (select ? ctx.db.select(select) : ctx.db.select())
               .from(table)
               .$dynamic();
             if (where) {
@@ -1934,7 +1952,7 @@ export function createCrudRouter<
             const data = Promise.resolve(
               query.limit(effectiveInput.perPage).offset(offset),
             ).then((rows) =>
-              extra?.enrich === false
+              select
                 ? rows
                 : enrichCrudRows(
                     ctx,
@@ -1956,7 +1974,7 @@ export function createCrudRouter<
 
             return {
               data: rows,
-              ...(extra?.select ? { projected: true } : {}),
+              ...(select ? { projected: true } : {}),
               ...(total === undefined ? {} : { total }),
               page: effectiveInput.page,
               perPage: effectiveInput.perPage,

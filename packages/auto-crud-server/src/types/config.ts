@@ -170,9 +170,7 @@ export type ListPageResult<
 > = ListPagination<TInput> &
   (
     | { data: TSelect[]; projected?: false }
-    | ([TListSelect] extends [never]
-        ? never
-        : { data: TListSelect[]; projected: true })
+    | ([TListSelect] extends [never] ? never : { data: TListSelect[]; projected: true })
   );
 
 /**
@@ -368,9 +366,7 @@ export interface ListMiddlewareParams<
 > {
   ctx: TContext;
   input: TListInput;
-  next: (
-    input?: TListInput,
-  ) => Promise<ListPageResult<TSelect, TListInput, TListSelect>>;
+  next: (input?: TListInput) => Promise<ListPageResult<TSelect, TListInput, TListSelect>>;
 }
 
 export interface GetMiddlewareParams<
@@ -635,6 +631,12 @@ export type ProcedureConfig = AnyProcedure | ProcedureMap | ProcedureFactory;
 // 统一配置类型（v2.0）
 // ============================================================
 
+type CrudQueryOptions<TTable extends PgTable> = {
+  where?: SQL;
+  orderBy?: SQL[];
+  select?: Partial<TTable['_']['columns']>;
+};
+
 /**
  * CRUD Router 配置
  *
@@ -783,27 +785,14 @@ export interface CrudRouterConfig<
 
   /** Additional request conditions, ANDed before count/pagination/export limits.
    * orderBy, when provided, replaces the normal ordering. Scope and guards still apply.
-   * For list only, select projects SQL columns and enrich: false skips extension reads.
-   * Omitted options preserve full rows and extension enrichment. select requires
-   * listSelectSchema; projected rows are validated only against that schema.
+   * For list only, select reads a nonempty subset of the table's columns under their
+   * original field names. It requires listSelectSchema and skips extension enrichment.
    */
   query?: (params: {
     ctx: TContext;
     input: TListInput | TExportInput;
     operation: 'list' | 'export';
-  }) =>
-    | {
-        where?: SQL;
-        orderBy?: SQL[];
-        select?: Record<string, AnyColumn | SQL>;
-        enrich?: boolean;
-      }
-    | Promise<{
-        where?: SQL;
-        orderBy?: SQL[];
-        select?: Record<string, AnyColumn | SQL>;
-        enrich?: boolean;
-      }>;
+  }) => CrudQueryOptions<TTable> | Promise<CrudQueryOptions<TTable>>;
 
   /**
    * Procedure 配置（统一字段）
