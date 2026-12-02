@@ -466,16 +466,22 @@ export function AutoTableActionBar<TData>({
   }, [actions, extraActions, renderBuiltinAction, renderCustomAction, showDefaultExport]);
 
   return (
-    <ActionBar open={rows.length > 0} onOpenChange={onOpenChange}>
-      <ActionBarSelection>
+    <ActionBar
+      open={rows.length > 0}
+      onOpenChange={onOpenChange}
+      className="w-max max-w-[calc(100%-2rem)]"
+    >
+      <ActionBarSelection className="shrink-0 whitespace-nowrap">
         <span className="font-medium">{locale.selected(rows.length)}</span>
         <ActionBarSeparator />
         <ActionBarClose aria-label={locale.clearSelection}>
           <X />
         </ActionBarClose>
       </ActionBarSelection>
-      <ActionBarSeparator />
-      <ActionBarGroup>{renderedActions}</ActionBarGroup>
+      <ActionBarSeparator className="shrink-0" />
+      <ActionBarGroup className="-m-1 min-w-0 overflow-x-auto p-1 [&>*]:shrink-0">
+        {renderedActions}
+      </ActionBarGroup>
     </ActionBar>
   );
 }
