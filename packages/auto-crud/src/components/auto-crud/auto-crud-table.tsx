@@ -1327,9 +1327,7 @@ function useDynamicResolveOptions(
     requestVersionRef.current = requestVersion;
 
     if (sourceEntries.length === 0) {
-      setOptionsByField((current) =>
-        Object.keys(current).length === 0 ? current : {},
-      );
+      setOptionsByField((current) => (Object.keys(current).length === 0 ? current : {}));
       return;
     }
 
