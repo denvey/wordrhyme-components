@@ -28,7 +28,7 @@ import {
 import * as React from 'react';
 
 import { useDebouncedCallback } from '@/hooks/use-debounced-callback';
-import { useSorting } from '@/hooks/use-sorting';
+import { useSorting, type TableSortState } from '@/hooks/use-sorting';
 
 const PAGE_KEY = 'page';
 const PER_PAGE_KEY = 'perPage';
@@ -55,6 +55,7 @@ interface UseDataTableProps<TData>
     sorting?: ExtendedColumnSort<TData>[];
   };
   queryKeys?: Partial<QueryKeys>;
+  sortState?: TableSortState;
   history?: 'push' | 'replace';
   debounceMs?: number;
   throttleMs?: number;
@@ -71,6 +72,7 @@ export function useDataTable<TData>(props: UseDataTableProps<TData>) {
     pageCount = -1,
     initialState,
     queryKeys,
+    sortState,
     history = 'replace',
     debounceMs = DEBOUNCE_MS,
     throttleMs = THROTTLE_MS,
@@ -138,11 +140,8 @@ export function useDataTable<TData>(props: UseDataTableProps<TData>) {
     return new Set(columns.map((column) => column.id).filter(Boolean) as string[]);
   }, [columns]);
 
-  const [sorting, onSortingChange] = useSorting(
-    sortKey,
-    initialState?.sorting,
-    columnIds,
-  );
+  const urlSorting = useSorting(sortKey, initialState?.sorting, columnIds);
+  const [sorting, onSortingChange] = sortState ?? urlSorting;
 
   const filterableColumns = React.useMemo(() => {
     if (enableAdvancedFilter) return [];

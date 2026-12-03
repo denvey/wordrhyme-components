@@ -7,16 +7,26 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 import { useState } from 'react';
 import type { CellContext } from '@tanstack/react-table';
 import { z } from 'zod';
 import { DropdownMenuItem } from '@wordrhyme/ui';
 import { toast } from 'sonner';
 import * as exportUtils from '@/lib/export';
-import type {
-  AutoCrudQueryCapabilities,
-  UseAutoCrudResourceReturn,
+import {
+  useAutoCrudResource,
+  type AutoCrudQueryCapabilities,
+  type UseAutoCrudResourceReturn,
 } from '@/hooks/use-auto-crud-resource';
 import type { LocaleProp } from '@/i18n/locale';
 import { BUILTIN_LOCALES, resolveLocale } from '@/i18n/locale';
@@ -33,7 +43,11 @@ import { AutoCrudTable, setToolbarResolver } from './auto-crud-table';
 import { AutoTable } from './auto-table';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AutoCrudProvider } from './auto-crud-provider';
-import { createLocalViewStorage, writeViewPreferences } from '@/lib/saved-views';
+import {
+  createLocalViewStorage,
+  readViewPreferences,
+  writeViewPreferences,
+} from '@/lib/saved-views';
 import type { SavedViewsConfig } from './saved-views';
 
 beforeAll(() => {
@@ -1393,6 +1407,74 @@ describe('auto-crud table toolbar resolver', () => {
       unmount();
       window.history.replaceState(null, '', original);
     }
+  });
+
+  it('keeps the panel and list request on the same sort when a column unregisters', async () => {
+    const original = window.location.href;
+    const useQuery = vi.fn(() => ({ data: { data: [], pageCount: 0 } }));
+    const mutation = { useMutation: vi.fn(() => ({})) };
+    const router = {
+      list: { useQuery },
+      create: mutation,
+      update: mutation,
+      delete: mutation,
+    };
+    const defaultSort = [{ id: 'id', desc: true }];
+    function Page({ hidden }: { hidden: boolean }) {
+      const resource = useAutoCrudResource({
+        schema,
+        router,
+        queryKeys: { sort: 'orderSort' },
+        options: { defaultSort },
+      });
+      return (
+        <AutoCrudTable
+          schema={schema}
+          resource={resource}
+          fields={{ region: { hidden } }}
+        />
+      );
+    }
+    window.history.replaceState(null, '', '?orderSort=region.asc');
+    const { rerender, unmount } = render(<Page hidden={false} />);
+    onTestFinished(() => {
+      unmount();
+      window.history.replaceState(null, '', original);
+    });
+    fireEvent.click(screen.getByRole('button', { name: '排序' }));
+    const selected = () => within(screen.getByRole('list'));
+    expect(selected().getByRole('button', { name: 'Region' })).toBeTruthy();
+    rerender(<Page hidden />);
+    expect(selected().getByRole('button', { name: 'region' })).toBeTruthy();
+    expect(selected().getByRole('combobox').textContent).toContain('升序');
+    expect(useQuery).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sort: [{ id: 'region', desc: false }] }),
+      expect.anything(),
+    );
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: '添加排序' })),
+    );
+    expect(new URLSearchParams(window.location.search).get('orderSort')).toBe(
+      'region.asc,id.asc',
+    );
+    expect(useQuery).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        sort: [
+          { id: 'region', desc: false },
+          { id: 'id', desc: false },
+        ],
+      }),
+      expect.anything(),
+    );
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: '重置排序' })),
+    );
+    expect(window.location.search).toBe('');
+    expect(selected().getByRole('button', { name: 'Id' })).toBeTruthy();
+    expect(useQuery).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sort: defaultSort }),
+      expect.anything(),
+    );
   });
 
   it('merges partial table control locale overrides with Chinese defaults', async () => {
@@ -3792,7 +3874,7 @@ describe.each(['AutoCrudTable', 'AutoTable'])('%s saved views opt-in', (componen
     client.clear();
   });
 
-  it('restores a selected view after its sort column becomes available', async () => {
+  async function renderViewWithPendingColumn() {
     const client = new QueryClient();
     const storage = createLocalViewStorage('view-columns');
     const view = await storage.create('customers', {
@@ -3818,7 +3900,7 @@ describe.each(['AutoCrudTable', 'AutoTable'])('%s saved views opt-in', (componen
               schema={schema}
               resource={resource}
               fields={{ region: { hidden } }}
-              table={{ views: true }}
+              table={{ views: true, search: true }}
             />
           ) : (
             <AutoTable
@@ -3826,6 +3908,7 @@ describe.each(['AutoCrudTable', 'AutoTable'])('%s saved views opt-in', (componen
               schema={schema}
               data={[]}
               exclude={hidden ? ['region'] : []}
+              search
               views
             />
           )}
@@ -3833,18 +3916,36 @@ describe.each(['AutoCrudTable', 'AutoTable'])('%s saved views opt-in', (componen
       </QueryClientProvider>
     );
     const { rerender, unmount } = render(table(true));
-    try {
-      await screen.findByText('视图包含已删除或不可用的字段，请修改视图条件');
-      rerender(table(false));
-      await waitFor(() =>
-        expect(new URLSearchParams(window.location.search).get('sort')).toBe(
-          'region.desc',
-        ),
-      );
-      expect(new URLSearchParams(window.location.search).get('search')).toBe('Acme');
-    } finally {
+    onTestFinished(() => {
       unmount();
       client.clear();
-    }
+    });
+    await screen.findByText('视图包含已删除或不可用的字段，请修改视图条件');
+    return { registerColumn: () => rerender(table(false)), view };
+  }
+
+  it('restores a selected view after its sort column becomes available', async () => {
+    const { registerColumn } = await renderViewWithPendingColumn();
+    registerColumn();
+    await waitFor(() =>
+      expect(new URLSearchParams(window.location.search).get('sort')).toBe('region.desc'),
+    );
+    expect(new URLSearchParams(window.location.search).get('search')).toBe('Acme');
+  });
+
+  it('preserves a pending search when a stored view becomes available', async () => {
+    const { registerColumn, view } = await renderViewWithPendingColumn();
+    const input = screen.getByPlaceholderText<HTMLInputElement>('搜索');
+    fireEvent.change(input, { target: { value: 'New search' } });
+    expect(window.location.search).toBe('');
+    registerColumn();
+    await waitFor(() =>
+      expect(new URLSearchParams(window.location.search).get('search')).toBe(
+        'New search',
+      ),
+    );
+    expect(input.value).toBe('New search');
+    expect(new URLSearchParams(window.location.search).has('view')).toBe(false);
+    expect(readViewPreferences('view-columns', 'customers')?.viewId).toBe(view.id);
   });
 });

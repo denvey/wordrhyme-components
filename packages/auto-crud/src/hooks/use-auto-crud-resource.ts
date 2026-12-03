@@ -9,7 +9,7 @@ import {
   useQueryState,
 } from '@/hooks/use-url-state';
 import { filterSignature, useReadableFilters } from '@/hooks/use-readable-filters';
-import { useSorting } from '@/hooks/use-sorting';
+import { useSorting, type TableSortState } from '@/hooks/use-sorting';
 import { createRowSelectionScope, type RowSelectionScope } from '@/lib/data-table';
 import { coerceRowValues } from '@/lib/import';
 import { createTableSchema } from '@/lib/schema-bridge/zod-to-columns';
@@ -335,6 +335,8 @@ export interface UseAutoCrudResourceReturn<
   capabilities?: AutoCrudQueryCapabilities;
   /** Default sorting used by this resource's list query. */
   defaultSort?: AutoCrudSorting;
+  /** Sorting shared by the list request and its table controls. */
+  sortState?: TableSortState;
   modal: ModalState<TListItem>;
   mutations: {
     isCreating: boolean;
@@ -594,7 +596,8 @@ export function useAutoCrudResource<
     queryKeys?.perPage ?? 'perPage',
     parseAsInteger.withDefault(10),
   );
-  const [sort] = useSorting(queryKeys?.sort ?? 'sort', defaultSorting);
+  const sortState = useSorting(queryKeys?.sort ?? 'sort', defaultSorting);
+  const [sort] = sortState;
   const [joinOperator] = useQueryState(
     queryKeys?.joinOperator ?? 'joinOperator',
     parseAsStringEnum(['and', 'or']).withDefault('and'),
@@ -1033,6 +1036,7 @@ export function useAutoCrudResource<
     fields: metadataFields,
     capabilities,
     defaultSort: defaultSorting,
+    sortState,
     modal,
     mutations: {
       isCreating: createMutation.isPending,

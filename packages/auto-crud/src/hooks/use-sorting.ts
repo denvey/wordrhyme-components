@@ -9,13 +9,17 @@ const sortParam = {
   serialize: (value: string | null) => value ?? '',
 };
 const emptySorting: SortingState = [];
+export type TableSortState = readonly [
+  SortingState,
+  (update: Updater<SortingState>) => void,
+];
 
 /** Resolve URLs against the current defaults and columns, including ones loaded after mount. */
 export function useSorting(
   key: string,
   defaults = emptySorting,
   columnIds?: Set<string>,
-): readonly [SortingState, (update: Updater<SortingState>) => void] {
+): TableSortState {
   const [raw, setRaw] = useUrlState<string | null>(key, sortParam);
   const parser = useMemo(
     () => getSortingStateParser<Record<string, unknown>>(columnIds),

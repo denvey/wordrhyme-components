@@ -2332,6 +2332,7 @@ export function AutoCrudTable<TSchema extends z.ZodObject<z.ZodRawShape>>({
     [pagination, locale.pagination],
   );
   const resolvedSchema = resource.schema ?? schema;
+  const queryKeys = tableConfig?.queryKeys ?? resource.queryKeys;
   const resolvedFields = React.useMemo<Fields>(
     () =>
       applyResourceTablePresentation(
@@ -3131,7 +3132,12 @@ export function AutoCrudTable<TSchema extends z.ZodObject<z.ZodRawShape>>({
           {...(resource.tableData.total !== undefined
             ? { total: resource.tableData.total }
             : {})}
-          queryKeys={tableConfig?.queryKeys ?? resource.queryKeys}
+          queryKeys={queryKeys}
+          sortState={
+            (queryKeys?.sort ?? 'sort') === (resource.queryKeys?.sort ?? 'sort')
+              ? resource.sortState
+              : undefined
+          }
           enableRowSelection={tableConfig?.enableRowSelection}
           initialColumnVisibility={tableConfig?.initialColumnVisibility}
           getRowId={tableConfig?.getRowId}

@@ -361,7 +361,7 @@ function DataTableSortItem({
               size="sm"
               className="w-44 justify-between rounded font-normal"
             >
-              <span className="truncate">{columnLabels.get(sort.id)}</span>
+              <span className="truncate">{columnLabels.get(sort.id) ?? sort.id}</span>
               <ChevronsUpDown className="opacity-50" />
             </Button>
           </PopoverTrigger>
