@@ -1,3 +1,4 @@
+import type { ExtendedColumnSort, QueryKeys } from '@/types/data-table';
 import {
   type ColumnFiltersState,
   getCoreRowModel,
@@ -9,7 +10,6 @@ import {
   getSortedRowModel,
   type PaginationState,
   type RowSelectionState,
-  type SortingState,
   type TableOptions,
   type TableState,
   type Updater,
@@ -28,8 +28,7 @@ import {
 import * as React from 'react';
 
 import { useDebouncedCallback } from '@/hooks/use-debounced-callback';
-import { getSortingStateParser } from '@/lib/parsers';
-import type { ExtendedColumnSort, QueryKeys } from '@/types/data-table';
+import { useSorting, type TableSortState } from '@/hooks/use-sorting';
 
 const PAGE_KEY = 'page';
 const PER_PAGE_KEY = 'perPage';
@@ -56,6 +55,7 @@ interface UseDataTableProps<TData>
     sorting?: ExtendedColumnSort<TData>[];
   };
   queryKeys?: Partial<QueryKeys>;
+  sortState?: TableSortState;
   history?: 'push' | 'replace';
   debounceMs?: number;
   throttleMs?: number;
@@ -72,6 +72,7 @@ export function useDataTable<TData>(props: UseDataTableProps<TData>) {
     pageCount = -1,
     initialState,
     queryKeys,
+    sortState,
     history = 'replace',
     debounceMs = DEBOUNCE_MS,
     throttleMs = THROTTLE_MS,
@@ -139,22 +140,8 @@ export function useDataTable<TData>(props: UseDataTableProps<TData>) {
     return new Set(columns.map((column) => column.id).filter(Boolean) as string[]);
   }, [columns]);
 
-  const [sorting, setSorting] = useQueryState(
-    sortKey,
-    getSortingStateParser<TData>(columnIds).withDefault(initialState?.sorting ?? []),
-  );
-
-  const onSortingChange = React.useCallback(
-    (updaterOrValue: Updater<SortingState>) => {
-      if (typeof updaterOrValue === 'function') {
-        const newSorting = updaterOrValue(sorting);
-        setSorting(newSorting as ExtendedColumnSort<TData>[]);
-      } else {
-        setSorting(updaterOrValue as ExtendedColumnSort<TData>[]);
-      }
-    },
-    [sorting, setSorting],
-  );
+  const urlSorting = useSorting(sortKey, initialState?.sorting, columnIds);
+  const [sorting, onSortingChange] = sortState ?? urlSorting;
 
   const filterableColumns = React.useMemo(() => {
     if (enableAdvancedFilter) return [];

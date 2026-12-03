@@ -382,9 +382,14 @@ function ViewMenu<TData>({
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState(() => getUrlParams().toString());
   const defaultPending = useRef(search === '');
+  const preferencesRestored = useRef(false);
   const onInteract = () => {
     // Batch conditions and unfinished search input may not be reflected in the URL.
     defaultPending.current = false;
+    if (!preferencesRestored.current) {
+      preferencesRestored.current = true;
+      setError(null);
+    }
   };
   useEffect(() => {
     const update = (event: Event) => {
@@ -482,7 +487,6 @@ function ViewMenu<TData>({
       setError(reason instanceof Error ? reason.message : String(reason));
     }
   }, [ready, fieldsReady, selectedId, hiddenItems, apply, savePreferences]);
-  const preferencesRestored = useRef(false);
   useEffect(() => {
     if (!ready || !fieldsReady || preferences === undefined) return;
     const first = !preferencesRestored.current;
@@ -507,7 +511,8 @@ function ViewMenu<TData>({
     let cancelled = false;
     // Cached views can be ready on mount, before ancestor URL hooks subscribe.
     queueMicrotask(() => {
-      if (cancelled) return;
+      if (cancelled || (first && urlReference === null && preferencesRestored.current))
+        return;
       if (
         lateDefault &&
         (!defaultPending.current ||
@@ -576,6 +581,17 @@ function ViewMenu<TData>({
         }
       } catch (reason) {
         setError(reason instanceof Error ? reason.message : String(reason));
+        if (
+          view &&
+          first &&
+          urlReference === null &&
+          storedPreferences?.viewId === view.id
+        ) {
+          // Columns can register after the stored view loads. Retry with the next model.
+          preferencesRestored.current = false;
+          setSelected(null);
+          return;
+        }
       }
       setSelected(null);
       if (first && urlReference === null && storedPreferences)

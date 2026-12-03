@@ -51,6 +51,7 @@ import {
   type BatchUpdateField,
 } from './auto-table-action-bar';
 import { useDataTable } from '@/hooks/use-data-table';
+import type { TableSortState } from '@/hooks/use-sorting';
 import {
   createTableSchema,
   createSelectColumn,
@@ -200,6 +201,8 @@ export interface AutoTableProps<T extends z.ZodObject<z.ZodRawShape>> extends Pi
   deleteConfirmation?: BatchDeleteConfirmation;
   /** 初始排序 */
   initialSorting?: any[];
+  /** Sorting owned by the resource that supplies the rows. */
+  sortState?: TableSortState;
   /** 是否启用导出功能 (默认 true) */
   enableExport?: boolean;
   /** 未配置批量 actions / 只配置 custom actions 时，是否展示默认导出按钮 */
@@ -252,6 +255,7 @@ export function AutoTable<T extends z.ZodObject<z.ZodRawShape>>({
   actionBarActions,
   deleteConfirmation,
   initialSorting,
+  sortState,
   enableExport = true,
   showDefaultExport = true,
   onSelectedCountChange,
@@ -464,6 +468,7 @@ export function AutoTable<T extends z.ZodObject<z.ZodRawShape>>({
     rowCount: total,
     enableAdvancedFilter,
     initialState: stableInitialState,
+    sortState,
     shallow: false,
     clearOnDefault: true,
     meta: { filterState, renderFilterValue },
