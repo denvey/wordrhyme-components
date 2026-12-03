@@ -496,12 +496,13 @@ export function AutoTableSimpleFilters<TData>({
         <Button
           data-filter-reset
           variant="ghost"
-          size="sm"
-          className="h-8 shrink-0 text-muted-foreground"
+          size="icon-sm"
+          className="shrink-0 text-muted-foreground"
+          aria-label="清除筛选"
+          title="清除筛选"
           onClick={() => setFilters([])}
         >
-          <X className="size-4" />
-          清除筛选
+          <X aria-hidden="true" className="size-4" />
         </Button>
       )}
     </div>
