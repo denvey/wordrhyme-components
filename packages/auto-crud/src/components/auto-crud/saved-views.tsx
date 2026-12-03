@@ -60,6 +60,7 @@ import {
   Plus,
   Settings,
   Trash2,
+  Undo2,
 } from 'lucide-react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { getUrlParams, setSearchParams } from '@/hooks/use-url-state';
@@ -791,22 +792,26 @@ function ViewMenu<TData>({
         canCreate && (
           <Button
             type="button"
-            size="sm"
+            size="icon-sm"
+            aria-label="另存为新视图"
+            title="另存为新视图"
             disabled={mutation.isPending}
             onClick={() => open('create')}
           >
-            另存为新视图
+            <Plus aria-hidden="true" className="size-4" />
           </Button>
         )
       )}
       <Button
         type="button"
-        size="sm"
+        size="icon-sm"
         variant="ghost"
+        aria-label="还原"
+        title="还原"
         disabled={mutation.isPending}
         onClick={() => select(selected)}
       >
-        还原
+        <Undo2 aria-hidden="true" className="size-4" />
       </Button>
     </>
   );
