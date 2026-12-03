@@ -1,5 +1,11 @@
 # @wordrhyme/auto-crud
 
+## 1.24.2
+
+### Patch Changes
+
+- 3c33a47: Use compact icon buttons for saving a new view, restoring a view, and clearing table filters.
+
 ## 1.24.1
 
 ### Patch Changes
