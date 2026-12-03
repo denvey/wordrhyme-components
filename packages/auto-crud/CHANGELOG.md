@@ -1,5 +1,11 @@
 # @wordrhyme/auto-crud
 
+## 1.24.3
+
+### Patch Changes
+
+- ac6abb5: Refresh sorting choices, labels and defaults when table columns change. Preserve the selected saved view while its sort fields load.
+
 ## 1.24.2
 
 ### Patch Changes
