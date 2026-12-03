@@ -1320,7 +1320,12 @@ describe('auto-crud table toolbar resolver', () => {
   it('updates an open sorting panel when the locale changes', () => {
     const resource = createResource();
     const { rerender } = render(
-      <AutoCrudTable schema={schema} resource={resource} locale="zh-CN" />,
+      <AutoCrudTable
+        schema={schema}
+        resource={resource}
+        locale="zh-CN"
+        fields={{ id: { label: '编号' } }}
+      />,
     );
     fireEvent.click(screen.getByRole('button', { name: '排序' }));
     fireEvent.click(screen.getByRole('button', { name: '添加排序' }));
@@ -1328,7 +1333,20 @@ describe('auto-crud table toolbar resolver', () => {
       '升序',
     );
 
-    rerender(<AutoCrudTable schema={schema} resource={resource} locale="en-US" />);
+    expect(
+      within(screen.getByRole('list')).getByRole('button', { name: '编号' }),
+    ).toBeTruthy();
+    rerender(
+      <AutoCrudTable
+        schema={schema}
+        resource={resource}
+        locale="en-US"
+        fields={{ id: { label: 'Identifier' } }}
+      />,
+    );
+    expect(
+      within(screen.getByRole('list')).getByRole('button', { name: 'Identifier' }),
+    ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Sort rows' })).toBeTruthy();
     expect(screen.getByRole('combobox', { name: 'Toggle columns' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy();
@@ -1337,6 +1355,44 @@ describe('auto-crud table toolbar resolver', () => {
       screen.getByRole('combobox', { name: 'Sort direction' }).textContent,
     ).toContain('Asc');
     expect(screen.queryByText('排序依据')).toBeNull();
+  });
+
+  it('resolves a URL sort when its column arrives and resets to the current default', async () => {
+    const original = window.location.href;
+    const resource = createResource();
+    const table = (id: string, hidden: boolean) => (
+      <AutoCrudTable
+        schema={schema}
+        resource={resource}
+        fields={{ region: { hidden } }}
+        table={{ defaultSort: [{ id, desc: true }] }}
+      />
+    );
+    window.history.replaceState(null, '', '?sort=region.asc');
+    const { rerender, unmount } = render(table('id', true));
+    try {
+      fireEvent.click(screen.getByRole('button', { name: '排序' }));
+      const selected = () => within(screen.getByRole('list'));
+      expect(selected().getByRole('button', { name: 'Id' })).toBeTruthy();
+      rerender(table('region', false));
+      expect(selected().getByRole('button', { name: 'Region' })).toBeTruthy();
+      expect(selected().getByRole('combobox').textContent).toContain('升序');
+      await act(async () =>
+        fireEvent.click(screen.getByRole('button', { name: '重置排序' })),
+      );
+      expect(window.location.search).toBe('');
+      expect(selected().getByRole('combobox').textContent).toContain('降序');
+      rerender(table('id', false));
+      expect(selected().getByRole('button', { name: 'Id' })).toBeTruthy();
+      act(() => {
+        window.history.replaceState(null, '', '?sort=');
+        window.dispatchEvent(new Event('popstate'));
+      });
+      expect(screen.queryByRole('list')).toBeNull();
+    } finally {
+      unmount();
+      window.history.replaceState(null, '', original);
+    }
   });
 
   it('merges partial table control locale overrides with Chinese defaults', async () => {
@@ -3734,5 +3790,61 @@ describe.each(['AutoCrudTable', 'AutoTable'])('%s saved views opt-in', (componen
     }
     unmount();
     client.clear();
+  });
+
+  it('restores a selected view after its sort column becomes available', async () => {
+    const client = new QueryClient();
+    const storage = createLocalViewStorage('view-columns');
+    const view = await storage.create('customers', {
+      name: 'Regional customers',
+      query: {
+        search: 'Acme',
+        sort: [{ id: 'region', desc: true }],
+        filters: [],
+        joinOperator: 'and',
+      },
+    });
+    writeViewPreferences('view-columns', 'customers', {
+      selector: 'tabs',
+      viewId: view.id,
+    });
+    const resource = createResource();
+    const table = (hidden: boolean) => (
+      <QueryClientProvider client={client}>
+        <AutoCrudProvider scope="view-columns" viewStorage={storage}>
+          {component === 'AutoCrudTable' ? (
+            <AutoCrudTable
+              id="customers"
+              schema={schema}
+              resource={resource}
+              fields={{ region: { hidden } }}
+              table={{ views: true }}
+            />
+          ) : (
+            <AutoTable
+              resourceId="customers"
+              schema={schema}
+              data={[]}
+              exclude={hidden ? ['region'] : []}
+              views
+            />
+          )}
+        </AutoCrudProvider>
+      </QueryClientProvider>
+    );
+    const { rerender, unmount } = render(table(true));
+    try {
+      await screen.findByText('视图包含已删除或不可用的字段，请修改视图条件');
+      rerender(table(false));
+      await waitFor(() =>
+        expect(new URLSearchParams(window.location.search).get('sort')).toBe(
+          'region.desc',
+        ),
+      );
+      expect(new URLSearchParams(window.location.search).get('search')).toBe('Acme');
+    } finally {
+      unmount();
+      client.clear();
+    }
   });
 });

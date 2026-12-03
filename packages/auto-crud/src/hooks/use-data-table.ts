@@ -1,3 +1,4 @@
+import type { ExtendedColumnSort, QueryKeys } from '@/types/data-table';
 import {
   type ColumnFiltersState,
   getCoreRowModel,
@@ -9,7 +10,6 @@ import {
   getSortedRowModel,
   type PaginationState,
   type RowSelectionState,
-  type SortingState,
   type TableOptions,
   type TableState,
   type Updater,
@@ -28,8 +28,7 @@ import {
 import * as React from 'react';
 
 import { useDebouncedCallback } from '@/hooks/use-debounced-callback';
-import { getSortingStateParser } from '@/lib/parsers';
-import type { ExtendedColumnSort, QueryKeys } from '@/types/data-table';
+import { useSorting } from '@/hooks/use-sorting';
 
 const PAGE_KEY = 'page';
 const PER_PAGE_KEY = 'perPage';
@@ -139,21 +138,10 @@ export function useDataTable<TData>(props: UseDataTableProps<TData>) {
     return new Set(columns.map((column) => column.id).filter(Boolean) as string[]);
   }, [columns]);
 
-  const [sorting, setSorting] = useQueryState(
+  const [sorting, onSortingChange] = useSorting(
     sortKey,
-    getSortingStateParser<TData>(columnIds).withDefault(initialState?.sorting ?? []),
-  );
-
-  const onSortingChange = React.useCallback(
-    (updaterOrValue: Updater<SortingState>) => {
-      if (typeof updaterOrValue === 'function') {
-        const newSorting = updaterOrValue(sorting);
-        setSorting(newSorting as ExtendedColumnSort<TData>[]);
-      } else {
-        setSorting(updaterOrValue as ExtendedColumnSort<TData>[]);
-      }
-    },
-    [sorting, setSorting],
+    initialState?.sorting,
+    columnIds,
   );
 
   const filterableColumns = React.useMemo(() => {

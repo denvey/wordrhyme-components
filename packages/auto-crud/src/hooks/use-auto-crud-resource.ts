@@ -9,10 +9,10 @@ import {
   useQueryState,
 } from '@/hooks/use-url-state';
 import { filterSignature, useReadableFilters } from '@/hooks/use-readable-filters';
+import { useSorting } from '@/hooks/use-sorting';
 import { createRowSelectionScope, type RowSelectionScope } from '@/lib/data-table';
-import { createTableSchema } from '@/lib/schema-bridge/zod-to-columns';
-import { getSortingStateParser } from '@/lib/parsers';
 import { coerceRowValues } from '@/lib/import';
+import { createTableSchema } from '@/lib/schema-bridge/zod-to-columns';
 import { getDefaultSortingForSchema, type AutoCrudSorting } from '@/lib/default-sorting';
 import { mergeFields } from '@/lib/field-config';
 import type { Fields } from '@/components/auto-crud/auto-crud-table';
@@ -594,10 +594,7 @@ export function useAutoCrudResource<
     queryKeys?.perPage ?? 'perPage',
     parseAsInteger.withDefault(10),
   );
-  const [sort] = useQueryState(
-    queryKeys?.sort ?? 'sort',
-    getSortingStateParser<Record<string, unknown>>().withDefault(defaultSorting),
-  );
+  const [sort] = useSorting(queryKeys?.sort ?? 'sort', defaultSorting);
   const [joinOperator] = useQueryState(
     queryKeys?.joinOperator ?? 'joinOperator',
     parseAsStringEnum(['and', 'or']).withDefault('and'),

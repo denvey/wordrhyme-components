@@ -576,6 +576,17 @@ function ViewMenu<TData>({
         }
       } catch (reason) {
         setError(reason instanceof Error ? reason.message : String(reason));
+        if (
+          view &&
+          first &&
+          urlReference === null &&
+          storedPreferences?.viewId === view.id
+        ) {
+          // Columns can register after the stored view loads. Retry with the next model.
+          preferencesRestored.current = false;
+          setSelected(null);
+          return;
+        }
       }
       setSelected(null);
       if (first && urlReference === null && storedPreferences)
