@@ -70,6 +70,8 @@ export interface MultiComboboxProps extends Omit<
 }
 
 const DEFAULT_OPTIONS: MultiComboboxOption[] = [];
+const actionableItemClassName =
+  'cursor-pointer data-[selected=true]:bg-primary/10 data-[selected=true]:text-foreground';
 
 function collectSearchText(...parts: unknown[]) {
   const texts: string[] = [];
@@ -238,11 +240,13 @@ function DefaultMultiComboboxTrigger({
 // Radix mounts this subtree only while the popover is present, including its exit animation.
 function Options({
   options,
+  readOnly,
   selectedValueSet,
   selectionMode,
   onSelect,
 }: {
   options: MultiComboboxOption[];
+  readOnly?: boolean;
   selectedValueSet: ReadonlySet<string>;
   selectionMode: 'single' | 'multiple';
   onSelect: (option: MultiComboboxOption) => void;
@@ -264,6 +268,7 @@ function Options({
             onSelect={() => onSelect(option)}
             data-current={isSelected ? 'true' : undefined}
             className={cn(
+              !readOnly && !option.disabled && actionableItemClassName,
               !isMultiple && isSelected && 'bg-accent font-medium text-accent-foreground',
             )}
           >
@@ -510,6 +515,7 @@ const MultiCombobox: React.FC<MultiComboboxProps> = ({
                 <CommandGroup className="scroll-py-1">
                   <Options
                     options={options}
+                    readOnly={readOnly}
                     selectedValueSet={selectedValueSet}
                     selectionMode={selectionMode}
                     onSelect={onItemSelect}
@@ -539,7 +545,10 @@ const MultiCombobox: React.FC<MultiComboboxProps> = ({
                     <CommandGroup>
                       <CommandItem
                         onSelect={() => commitChange([])}
-                        className="justify-center text-center"
+                        className={cn(
+                          actionableItemClassName,
+                          'justify-center text-center',
+                        )}
                       >
                         {clearText}
                       </CommandItem>
