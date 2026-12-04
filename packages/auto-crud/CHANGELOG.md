@@ -1,5 +1,13 @@
 # @wordrhyme/auto-crud
 
+## 1.24.4
+
+### Patch Changes
+
+- Updated dependencies [d4d2f6a]
+  - @wordrhyme/shadcn-ui@2.1.6
+  - @wordrhyme/formily-shadcn@2.1.6
+
 ## 1.24.3
 
 ### Patch Changes
