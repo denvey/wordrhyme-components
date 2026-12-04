@@ -79,6 +79,23 @@ describe('multi-combobox', () => {
     expect(badge.className).toContain('text-sm');
   });
 
+  it('shows a pointer only on actionable dropdown rows', () => {
+    const options = [
+      { value: 'admin', label: 'Admin' },
+      { value: 'editor', label: 'Editor', disabled: true },
+    ];
+    const { rerender } = render(<MultiCombobox options={options} value={['admin']} />);
+    fireEvent.click(screen.getByRole('combobox'));
+
+    const option = (name: string) => screen.getByRole('option', { name });
+    expect(option('Admin').classList.contains('cursor-pointer')).toBe(true);
+    expect(option('Editor').classList.contains('cursor-pointer')).toBe(false);
+    expect(option('Clear selection').classList.contains('cursor-pointer')).toBe(true);
+
+    rerender(<MultiCombobox options={options} value={['admin']} readOnly />);
+    expect(option('Admin').classList.contains('cursor-pointer')).toBe(false);
+  });
+
   it('moves focus while keeping the selected single option highlighted', () => {
     render(
       <MultiCombobox
@@ -103,6 +120,9 @@ describe('multi-combobox', () => {
     fireEvent.pointerMove(adminOption);
 
     expect(adminOption.getAttribute('data-selected')).toBe('true');
+    expect(adminOption.classList.contains('data-[selected=true]:bg-primary/10')).toBe(
+      true,
+    );
     expect(editorOption.getAttribute('data-selected')).toBe('false');
     expect(editorOption.className.split(/\s+/u)).toContain('bg-accent');
     expect(editorOption.getAttribute('data-current')).toBe('true');
@@ -113,6 +133,10 @@ describe('multi-combobox', () => {
     expect(adminOption.querySelector('svg')?.getAttribute('class')).toContain(
       'opacity-0',
     );
+
+    fireEvent.keyDown(screen.getByPlaceholderText('Search...'), { key: 'ArrowDown' });
+    expect(editorOption.getAttribute('data-selected')).toBe('true');
+    expect(adminOption.getAttribute('data-selected')).toBe('false');
   });
 
   it('uses checkboxes to mark multiple selections without persistent row highlights', () => {
