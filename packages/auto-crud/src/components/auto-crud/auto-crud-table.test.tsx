@@ -1409,6 +1409,59 @@ describe('auto-crud table toolbar resolver', () => {
     }
   });
 
+  it('offers a projected score from server metadata and sends the selected sort to the list', async () => {
+    const base = z.object({ id: z.string() });
+    const metadata = {
+      schema: { type: 'object', properties: { score: { type: 'number' } } },
+      fields: {
+        score: { label: 'Customer score', table: { sort: true, enableSorting: true } },
+      },
+    };
+    const useQuery = vi.fn(() => ({ data: { data: [], pageCount: 0 } }));
+    const mutation = { useMutation: vi.fn(() => ({})) };
+    const router = {
+      meta: { useQuery: () => ({ data: metadata }) },
+      list: { useQuery },
+      create: mutation,
+      update: mutation,
+      delete: mutation,
+    };
+    function Page() {
+      const resource = useAutoCrudResource({
+        schema: base,
+        router,
+        options: { defaultSort: false },
+      });
+      return (
+        <AutoCrudTable
+          schema={base}
+          resource={resource}
+          fields={{ id: { hidden: true } }}
+        />
+      );
+    }
+    const original = window.location.href;
+    window.history.replaceState(null, '', '?');
+    const { unmount } = render(<Page />);
+    onTestFinished(() => {
+      unmount();
+      window.history.replaceState(null, '', original);
+    });
+    fireEvent.click(screen.getByRole('button', { name: '排序' }));
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: '添加排序' })),
+    );
+    expect(
+      within(screen.getByRole('list')).getByRole('button', { name: 'Customer score' }),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(useQuery).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sort: [{ id: 'score', desc: false }] }),
+        expect.anything(),
+      ),
+    );
+  });
+
   it('keeps the panel and list request on the same sort when a column unregisters', async () => {
     const original = window.location.href;
     const useQuery = vi.fn(() => ({ data: { data: [], pageCount: 0 } }));

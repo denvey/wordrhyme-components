@@ -1633,49 +1633,68 @@ export function createCrudRouter<
   const getSoftDeleteColumn = () =>
     softDelete ? (table as any)[softDelete.column] : null;
 
-  const buildOrderByExpressions = (
+  const buildOrderByExpressions = async (
+    ctx: TContext,
     requestedSort: Array<{ id: string; desc: boolean }> | undefined,
     useCreatedAtDefault: boolean,
-  ): SQL[] => {
+  ): Promise<SQL[]> => {
     let sortFields: Array<{ id: string; desc: boolean }> = [];
     if (requestedSort && requestedSort.length > 0) {
       sortFields = requestedSort;
     } else if (useCreatedAtDefault && getTableColumn(table, 'createdAt')) {
       sortFields = [{ id: 'createdAt', desc: true }];
     }
-    const expressions: SQL[] = [];
-    const appliedIds = new Set<string>();
-    let tieBreakerDesc = false;
-
-    for (const sortField of sortFields) {
-      if (
-        !appliedIds.has(sortField.id) &&
-        validateColumn(sortField.id, sortableColumns)
-      ) {
+    const fields = new Map<string, { desc: boolean; column?: ColumnTarget }>();
+    const projected: string[] = [];
+    for (const { id, desc } of sortFields) {
+      if (fields.has(id) || !validateColumn(id, sortableColumns)) continue;
+      const ref = findColumnRef(id, sortableColumns);
+      if (tableColumnNames.has(id) || (typeof ref === 'object' && ref.expression)) {
         const column = resolveColumnTarget({
           table,
-          columnId: sortField.id,
+          columnId: id,
           allowedColumns: sortableColumns,
         });
-        if (column) {
-          if (expressions.length === 0) {
-            tieBreakerDesc = sortField.desc;
-          }
-          expressions.push(sortField.desc ? desc(column) : asc(column));
-          appliedIds.add(sortField.id);
+        if (column) fields.set(id, { desc, column });
+      } else if (config.id && config.extensions !== false) {
+        projected.push(id);
+        fields.set(id, { desc });
+      }
+    }
+
+    let keys: Record<string, SQL> = {};
+    if (projected.length && config.id) {
+      const provider = resolveCrudExtensions(ctx, config);
+      if (!provider?.sortExpressions) {
+        throw new TRPCError({
+          code: 'PRECONDITION_FAILED',
+          message: 'Requested extension sort requires provider support',
+        });
+      }
+      keys = await provider.sortExpressions({ id: config.id, fields: projected });
+    }
+
+    const expressions: SQL[] = [];
+    for (const [id, field] of fields) {
+      const direction = field.desc ? desc : asc;
+      if (field.column) expressions.push(direction(field.column));
+      else {
+        if (!Object.hasOwn(keys, id) || !keys[id]) {
+          throw new TRPCError({
+            code: 'BAD_REQUEST',
+            message: 'Unavailable extension sort field',
+          });
         }
+        expressions.push(sql`${direction(keys[id])} nulls last`);
       }
     }
 
-    // OFFSET pagination needs a deterministic order. Append the primary key
-    // whenever another sort is active so equal values cannot drift between pages.
-    if (expressions.length > 0 && !appliedIds.has(idField)) {
+    // Keep stable pagination for equal native or projected sort values.
+    const first = fields.values().next().value;
+    if (first && !fields.has(idField)) {
       const idColumn = getTableColumn(table, idField);
-      if (idColumn) {
-        expressions.push(tieBreakerDesc ? desc(idColumn) : asc(idColumn));
-      }
+      if (idColumn) expressions.push(first.desc ? desc(idColumn) : asc(idColumn));
     }
-
     return expressions;
   };
 
@@ -1826,7 +1845,12 @@ export function createCrudRouter<
         }
 
         return withCrudCapabilities(
-          await provider.getMetadata({ id: target.id }),
+          await provider.getMetadata({
+            id: target.id,
+            ...(provider.sortExpressions && sortableColumns !== false
+              ? { projectedSorting: true }
+              : {}),
+          }),
           capabilities,
           disabledCapabilities,
         );
@@ -1944,7 +1968,8 @@ export function createCrudRouter<
             }
 
             const orderByExpressions =
-              extra?.orderBy ?? buildOrderByExpressions(effectiveInput.sort, true);
+              extra?.orderBy ??
+              (await buildOrderByExpressions(ctx, effectiveInput.sort, true));
             if (orderByExpressions.length > 0) {
               query = query.orderBy(...orderByExpressions);
             }
@@ -2631,7 +2656,8 @@ export function createCrudRouter<
             }
 
             const orderByExpressions =
-              extra?.orderBy ?? buildOrderByExpressions(effectiveInput.sort, false);
+              extra?.orderBy ??
+              (await buildOrderByExpressions(ctx, effectiveInput.sort, false));
             if (orderByExpressions.length > 0) {
               query = query.orderBy(...orderByExpressions);
             }
