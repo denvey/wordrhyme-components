@@ -554,18 +554,21 @@ export function useAutoCrudResource<
     () => mergeMetadataSchema(schema, metadata?.schema),
     [schema, metadata?.schema],
   );
-  const defaultSorting = useMemo(
-    () =>
-      defaultSortOption === false
-        ? []
-        : (defaultSortOption ?? getDefaultSortingForSchema(resolvedSchema)),
-    [defaultSortOption, resolvedSchema],
-  );
+  const capabilities = metadata?.capabilities;
+  const sortFields = useMemo(() => {
+    const sort = capabilities?.sort;
+    if (sort?.enabled === false) return new Set<string>();
+    return sort?.fields ? new Set(sort.fields) : undefined;
+  }, [capabilities?.sort]);
+  const defaultSorting = useMemo(() => {
+    if (defaultSortOption === false) return [];
+    const defaults = defaultSortOption ?? getDefaultSortingForSchema(resolvedSchema);
+    return sortFields ? defaults.filter(({ id }) => sortFields.has(id)) : defaults;
+  }, [defaultSortOption, resolvedSchema, sortFields]);
   const metadataFields = useMemo(
     () => readMetadataFields(metadata?.fields),
     [metadata?.fields],
   );
-  const capabilities = metadata?.capabilities;
 
   // ========== URL 状态管理（内部自动 or 外部传入） ==========
   // 从 schema 推导 columns（用于 useReadableFilters）
@@ -596,7 +599,7 @@ export function useAutoCrudResource<
     queryKeys?.perPage ?? 'perPage',
     parseAsInteger.withDefault(10),
   );
-  const sortState = useSorting(queryKeys?.sort ?? 'sort', defaultSorting);
+  const sortState = useSorting(queryKeys?.sort ?? 'sort', defaultSorting, sortFields);
   const [sort] = sortState;
   const [joinOperator] = useQueryState(
     queryKeys?.joinOperator ?? 'joinOperator',

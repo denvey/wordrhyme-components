@@ -1622,19 +1622,27 @@ describe('createCrudRouter', () => {
     it('resolves projected keys once for lists and exports and preserves the declared sort order', async () => {
       const db = createListMockDb([]);
       const id = 'com.example.tasks';
-      const getMetadata = vi.fn(async () => ({}));
+      const getMetadata = vi.fn(async () => ({
+        fields: { score: { table: { sort: true } } },
+      }));
       const sortExpressions = vi.fn(async () => ({ score: sql`score_key` }));
       const router = createCrudRouter({
         id,
         table: mockTable,
         schema: insertTaskSchema,
-        selectSchema: taskSchema,
+        selectSchema: taskSchema.extend({
+          contactName: z.string().optional(),
+          score: z.number().optional(),
+        }),
         extensions: { getMetadata, sortExpressions },
       });
       const caller = router.createCaller({ db } as any) as CrudCaller & MetadataCaller;
-      await caller.meta();
+      const metadata = await caller.meta();
+      expect(metadata.capabilities?.sort?.fields).toContain('score');
+      expect(metadata.capabilities?.sort?.fields).not.toContain('contactName');
       expect(getMetadata).toHaveBeenCalledWith({ id, projectedSorting: true });
       const sort = [
+        { id: 'contactName', desc: false },
         { id: 'score', desc: true },
         { id: 'title', desc: false },
         { id: 'score', desc: false },

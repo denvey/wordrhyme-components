@@ -665,6 +665,15 @@ function allowsSearch(fields: CrudExtensionMetadata['fields'], id: string): bool
   );
 }
 
+function projectedSortFields(metadata: CrudExtensionMetadata) {
+  const declared = Object.entries(metadata.fields ?? {}).flatMap(([id, field]) =>
+    isObjectRecord(field) && isObjectRecord(field.table) && field.table.sort === true
+      ? [id]
+      : [],
+  );
+  return new Set([...declared, ...(metadata.capabilities?.sort?.fields ?? [])]);
+}
+
 function withCrudCapabilities(
   metadata: CrudExtensionMetadata | undefined,
   capabilities: CrudCapabilityMetadata,
@@ -1645,7 +1654,7 @@ export function createCrudRouter<
       sortFields = [{ id: 'createdAt', desc: true }];
     }
     const fields = new Map<string, { desc: boolean; column?: ColumnTarget }>();
-    const projected: string[] = [];
+    let projected: string[] = [];
     for (const { id, desc } of sortFields) {
       if (fields.has(id) || !validateColumn(id, sortableColumns)) continue;
       const ref = findColumnRef(id, sortableColumns);
@@ -1665,13 +1674,34 @@ export function createCrudRouter<
     let keys: Record<string, SQL> = {};
     if (projected.length && config.id) {
       const provider = resolveCrudExtensions(ctx, config);
-      if (!provider?.sortExpressions) {
-        throw new TRPCError({
-          code: 'PRECONDITION_FAILED',
-          message: 'Requested extension sort requires provider support',
-        });
+      // Older clients can send computed display columns from the response schema.
+      // A display column can still have an explicitly declared projection.
+      const displayFields = projected.filter((id) =>
+        [selectSchema, config.listSelectSchema].some(
+          (row) => row && isZodObject(row) && Object.hasOwn(row.shape, id),
+        ),
+      );
+      if (displayFields.length && (!provider?.sortExpressions || provider.getMetadata)) {
+        const declared =
+          provider?.sortExpressions && provider.getMetadata
+            ? projectedSortFields(
+                await provider.getMetadata({ id: config.id, projectedSorting: true }),
+              )
+            : undefined;
+        for (const id of displayFields) {
+          if (!declared?.has(id)) fields.delete(id);
+        }
+        projected = projected.filter((id) => fields.has(id));
       }
-      keys = await provider.sortExpressions({ id: config.id, fields: projected });
+      if (projected.length) {
+        if (!provider?.sortExpressions) {
+          throw new TRPCError({
+            code: 'PRECONDITION_FAILED',
+            message: 'Requested extension sort requires provider support',
+          });
+        }
+        keys = await provider.sortExpressions({ id: config.id, fields: projected });
+      }
     }
 
     const expressions: SQL[] = [];
@@ -1844,16 +1874,28 @@ export function createCrudRouter<
           return withCrudCapabilities({}, capabilities, disabledCapabilities);
         }
 
-        return withCrudCapabilities(
-          await provider.getMetadata({
-            id: target.id,
-            ...(provider.sortExpressions && sortableColumns !== false
-              ? { projectedSorting: true }
-              : {}),
-          }),
-          capabilities,
-          disabledCapabilities,
-        );
+        const projectedSorting = !!provider.sortExpressions && sortableColumns !== false;
+        const metadata = await provider.getMetadata({
+          id: target.id,
+          ...(projectedSorting ? { projectedSorting: true } : {}),
+        });
+        const result = withCrudCapabilities(metadata, capabilities, disabledCapabilities);
+        if (projectedSorting) {
+          const available = new Set([
+            ...tableColumnNames,
+            ...projectedSortFields(metadata),
+          ]);
+          result.capabilities!.sort.fields = Array.isArray(sortableColumns)
+            ? sortableColumns
+                .filter(
+                  (ref) =>
+                    available.has(getColumnRefId(ref)) ||
+                    (typeof ref === 'object' && ref.expression),
+                )
+                .map(getColumnRefId)
+            : [...available];
+        }
+        return result;
       }),
 
     ...(config.counts
