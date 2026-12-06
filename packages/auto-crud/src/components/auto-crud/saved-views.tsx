@@ -65,6 +65,7 @@ import {
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { getUrlParams, setSearchParams } from '@/hooks/use-url-state';
 import { getSortingStateParser } from '@/lib/parsers';
+import type { AutoCrudQueryCapabilities } from '@/hooks/use-auto-crud-resource';
 import { applyReadableFilters, parseReadableFilters } from '@/lib/readable-filters';
 import {
   getViewCapabilities,
@@ -123,6 +124,7 @@ export interface ViewCountSource {
 
 export interface ResolvedSavedViewsConfig extends SavedViewsConfig {
   countSource?: ViewCountSource;
+  sortCapability?: AutoCrudQueryCapabilities['sort'];
 }
 
 interface SavedViewsProps<TData> extends ResolvedSavedViewsConfig {
@@ -172,6 +174,7 @@ function ViewMenu<TData>({
   tabs,
   counts,
   countSource,
+  sortCapability,
   onApply,
   children,
 }: SavedViewsProps<TData>) {
@@ -224,14 +227,27 @@ function ViewMenu<TData>({
   );
   const collection = useMemo(() => {
     try {
-      return { items: resolveViews(presets ?? [], views.data ?? []), error: null };
+      const items = resolveViews(presets ?? [], views.data ?? []);
+      const allowed = sortCapability?.enabled === false ? [] : sortCapability?.fields;
+      if (!allowed) return { items, error: null };
+      const sortable = new Set(allowed);
+      return {
+        items: items.map((view) => ({
+          ...view,
+          query: {
+            ...view.query,
+            sort: view.query.sort.filter(({ id }) => sortable.has(id)),
+          },
+        })),
+        error: null,
+      };
     } catch (reason) {
       return {
         items: [],
         error: reason instanceof Error ? reason.message : String(reason),
       };
     }
-  }, [presets, views.data]);
+  }, [presets, views.data, sortCapability]);
   const allViewItems = useMemo(
     () => orderViews(collection.items, preferences?.viewOrder),
     [collection.items, preferences?.viewOrder],

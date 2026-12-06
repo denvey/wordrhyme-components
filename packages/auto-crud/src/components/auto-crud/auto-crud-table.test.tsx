@@ -1409,6 +1409,73 @@ describe('auto-crud table toolbar resolver', () => {
     }
   });
 
+  it('offers a projected score from server metadata and sends the selected sort to the list', async () => {
+    const base = z.object({ id: z.string(), contactName: z.string() });
+    const metadata = {
+      capabilities: { sort: { enabled: true, fields: ['id', 'score'] } },
+      schema: { type: 'object', properties: { score: { type: 'number' } } },
+      fields: {
+        score: { label: 'Customer score', table: { sort: true, enableSorting: true } },
+      },
+    };
+    const useQuery = vi.fn(() => ({ data: { data: [], pageCount: 0 } }));
+    const mutation = { useMutation: vi.fn(() => ({})) };
+    const router = {
+      meta: { useQuery: () => ({ data: metadata }) },
+      list: { useQuery },
+      create: mutation,
+      update: mutation,
+      delete: mutation,
+    };
+    function Page() {
+      const resource = useAutoCrudResource({
+        schema: base,
+        router,
+        options: { defaultSort: false },
+      });
+      return (
+        <AutoCrudTable
+          schema={base}
+          resource={resource}
+          fields={{ id: { hidden: true } }}
+        />
+      );
+    }
+    const original = window.location.href;
+    window.history.replaceState(null, '', '?');
+    const { unmount } = render(<Page />);
+    onTestFinished(() => {
+      unmount();
+      window.history.replaceState(null, '', original);
+    });
+    fireEvent.click(screen.getByRole('button', { name: '排序' }));
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: '添加排序' })),
+    );
+    expect(
+      within(screen.getByRole('list')).getByRole('button', { name: 'Customer score' }),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(useQuery).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sort: [{ id: 'score', desc: false }] }),
+        expect.anything(),
+      ),
+    );
+    act(() => {
+      window.history.replaceState(null, '', '?sort=score.desc,contactName.asc,id.asc');
+      window.dispatchEvent(new Event('popstate'));
+    });
+    expect(useQuery).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        sort: [
+          { id: 'score', desc: true },
+          { id: 'id', desc: false },
+        ],
+      }),
+      expect.anything(),
+    );
+  });
+
   it('keeps the panel and list request on the same sort when a column unregisters', async () => {
     const original = window.location.href;
     const useQuery = vi.fn(() => ({ data: { data: [], pageCount: 0 } }));
@@ -3873,6 +3940,47 @@ describe.each(['AutoCrudTable', 'AutoTable'])('%s saved views opt-in', (componen
     unmount();
     client.clear();
   });
+
+  it.runIf(component === 'AutoCrudTable')(
+    'restores the supported sort keys of a saved view in order',
+    async () => {
+      const client = new QueryClient();
+      const storage = createLocalViewStorage('saved-sort');
+      const sort = ['region', 'removed', 'spuId'].map((id) => ({ id, desc: true }));
+      const view = await storage.create('customers', {
+        name: 'Sorted',
+        query: { sort, filters: [], search: '', joinOperator: 'and' },
+      });
+      writeViewPreferences('saved-sort', 'customers', {
+        selector: 'tabs',
+        viewId: view.id,
+      });
+      const { unmount } = render(
+        <QueryClientProvider client={client}>
+          <AutoCrudProvider scope="saved-sort" viewStorage={storage}>
+            <AutoCrudTable
+              id="customers"
+              schema={schema}
+              resource={createResource({
+                capabilities: { sort: { enabled: true, fields: ['region', 'spuId'] } },
+              })}
+              table={{ views: true }}
+            />
+          </AutoCrudProvider>
+        </QueryClientProvider>,
+      );
+      onTestFinished(() => {
+        unmount();
+        client.clear();
+      });
+      await waitFor(() =>
+        expect(new URLSearchParams(window.location.search).get('sort')).toBe(
+          'region.desc,spuId.desc',
+        ),
+      );
+      expect((await storage.list('customers'))[0]?.query.sort).toEqual(sort);
+    },
+  );
 
   async function renderViewWithPendingColumn() {
     const client = new QueryClient();

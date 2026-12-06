@@ -228,7 +228,15 @@ export interface CrudExtensionValueWrite {
 }
 
 export interface CrudExtensionsProvider {
-  getMetadata?: (input: { id: string }) => Promise<CrudExtensionMetadata>;
+  getMetadata?: (input: {
+    id: string;
+    projectedSorting?: boolean;
+  }) => Promise<CrudExtensionMetadata>;
+  /** Trusted provider resolves only fields the resource owner may sort. */
+  sortExpressions?: (input: {
+    id: string;
+    fields: string[];
+  }) => Promise<Record<string, SQL>>;
   saveExtraValues?: (
     input: { id: string; tx?: unknown } & CrudExtensionValueWrite,
   ) => Promise<void>;

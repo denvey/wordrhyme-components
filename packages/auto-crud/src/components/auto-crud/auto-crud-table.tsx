@@ -1759,8 +1759,8 @@ function buildCapabilityTableOverrides(
     if (capabilities.sort) {
       if (!capabilities.sort.enabled) {
         override.enableSorting = false;
-      } else if (sortSet) {
-        override.enableSorting = sortSet.has(key);
+      } else if (sortSet && !sortSet.has(key)) {
+        override.enableSorting = false;
       }
     }
 
@@ -3097,6 +3097,7 @@ export function AutoCrudTable<TSchema extends z.ZodObject<z.ZodRawShape>>({
     ? {
         ...(typeof viewsEnabled === 'object' ? viewsEnabled : {}),
         countSource: resource.tableData.countSource,
+        sortCapability: resource.capabilities?.sort,
         fieldsReady:
           !resource.metadataPending &&
           (typeof viewsEnabled !== 'object' || viewsEnabled.fieldsReady !== false),

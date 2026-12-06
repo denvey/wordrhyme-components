@@ -55,11 +55,10 @@ export const getSortingStateParser = <TData>(columnIds?: string[] | Set<string>)
 
         const result = items as Array<{ id: string; desc: boolean }>;
 
-        if (validKeys && result.some((item) => !validKeys.has(item.id))) {
-          return null;
-        }
-
-        return result as ExtendedColumnSort<TData>[];
+        const allowed = validKeys
+          ? result.filter((item) => validKeys.has(item.id))
+          : result;
+        return allowed.length ? (allowed as ExtendedColumnSort<TData>[]) : null;
       } catch {
         return null;
       }

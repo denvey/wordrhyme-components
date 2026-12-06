@@ -1619,6 +1619,53 @@ describe('createCrudRouter', () => {
       expect(db.builders[0]?.orderBy.mock.calls[0]).toHaveLength(1);
     });
 
+    it('resolves projected keys once for lists and exports and preserves the declared sort order', async () => {
+      const db = createListMockDb([]);
+      const id = 'com.example.tasks';
+      const getMetadata = vi.fn(async () => ({
+        fields: { score: { table: { sort: true } } },
+      }));
+      const sortExpressions = vi.fn(async () => ({ score: sql`score_key` }));
+      const router = createCrudRouter({
+        id,
+        table: mockTable,
+        schema: insertTaskSchema,
+        selectSchema: taskSchema.extend({
+          contactName: z.string().optional(),
+          score: z.number().optional(),
+        }),
+        extensions: { getMetadata, sortExpressions },
+      });
+      const caller = router.createCaller({ db } as any) as CrudCaller & MetadataCaller;
+      const metadata = await caller.meta();
+      expect(metadata.capabilities?.sort?.fields).toContain('score');
+      expect(metadata.capabilities?.sort?.fields).not.toContain('contactName');
+      expect(getMetadata).toHaveBeenCalledWith({ id, projectedSorting: true });
+      const sort = [
+        { id: 'contactName', desc: false },
+        { id: 'score', desc: true },
+        { id: 'title', desc: false },
+        { id: 'score', desc: false },
+      ];
+      await caller.list({ page: 1, perPage: 10, sort });
+      await caller.export({ sort });
+      expect(sortExpressions.mock.calls).toEqual([
+        [{ id, fields: ['score'] }],
+        [{ id, fields: ['score'] }],
+      ]);
+      const orders = db.builders.flatMap((builder) => builder.orderBy.mock.calls);
+      expect(orders.map((args) => args.map(collectSqlText))).toEqual(
+        Array(2).fill([
+          'score_key desc nulls last',
+          expect.stringContaining(' asc'),
+          expect.stringContaining(' desc'),
+        ]),
+      );
+      await expect(
+        caller.list({ page: 1, perPage: 10, sort: [{ id: 'gone', desc: false }] }),
+      ).rejects.toThrow('Unavailable extension sort field');
+    });
+
     it('should not apply default createdAt ordering when sortableColumns excludes it', async () => {
       const db = createListMockDb([
         { id: '1', title: 'Task 1', status: 'todo', createdAt: new Date() },
