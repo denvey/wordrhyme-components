@@ -1,5 +1,13 @@
 # @wordrhyme/auto-crud-server
 
+## 2.6.0
+
+### Minor Changes
+
+- cf53e44: Use the resource's extension provider to sort declared fields in standard lists and exports before pagination.
+
+  Keep supported sort keys in URLs and saved views when a resource no longer offers a column for sorting.
+
 ## 2.5.0
 
 ### Minor Changes
