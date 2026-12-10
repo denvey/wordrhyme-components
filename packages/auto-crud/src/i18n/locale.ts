@@ -66,6 +66,7 @@ export interface TableActionBarLocale {
   export: string;
   delete: string;
   clearSelection: string;
+  more?: string;
 }
 
 export interface AutoCrudLocale {
@@ -166,12 +167,13 @@ export const enUSPagination: TablePaginationLocale = {
   lastPage: 'Go to last page',
 };
 
-export const enUSActionBar: TableActionBarLocale = {
+export const enUSActionBar = {
   selected: (count) => `${count} selected`,
   export: 'Export',
   delete: 'Delete',
   clearSelection: 'Clear selection',
-};
+  more: 'More',
+} satisfies TableActionBarLocale;
 
 export const enUSTableControls: TableControlsLocale = {
   sort: {
@@ -259,6 +261,7 @@ export const zhCN: AutoCrudLocale = {
     export: '导出',
     delete: '删除',
     clearSelection: '清空选择',
+    more: '更多',
   },
   toolbar: {
     refresh: '刷新',
@@ -460,6 +463,7 @@ export const jaJP: AutoCrudLocale = {
     export: 'エクスポート',
     delete: '削除',
     clearSelection: '選択を解除',
+    more: 'その他',
   },
   toolbar: {
     refresh: '更新',
@@ -579,6 +583,7 @@ export const koKR: AutoCrudLocale = {
     export: '내보내기',
     delete: '삭제',
     clearSelection: '선택 해제',
+    more: '더 보기',
   },
   toolbar: {
     refresh: '새로고침',
@@ -699,6 +704,7 @@ export const frFR: AutoCrudLocale = {
     export: 'Exporter',
     delete: 'Supprimer',
     clearSelection: 'Effacer la sélection',
+    more: 'Plus',
   },
   toolbar: {
     refresh: 'Actualiser',
@@ -820,6 +826,7 @@ export const deDE: AutoCrudLocale = {
     export: 'Exportieren',
     delete: 'Löschen',
     clearSelection: 'Auswahl aufheben',
+    more: 'Mehr',
   },
   toolbar: {
     refresh: 'Aktualisieren',
@@ -942,6 +949,7 @@ export const esES: AutoCrudLocale = {
     export: 'Exportar',
     delete: 'Eliminar',
     clearSelection: 'Borrar selección',
+    more: 'Más',
   },
   toolbar: {
     refresh: 'Actualizar',

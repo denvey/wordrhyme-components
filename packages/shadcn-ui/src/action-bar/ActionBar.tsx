@@ -76,6 +76,7 @@ function useActionBarContext(consumerName: string) {
 }
 
 interface FocusContextValue {
+  orientation: Orientation;
   tabStopId: string | null;
   onItemFocus: (tabStopId: string) => void;
   onItemShiftTab: () => void;
@@ -238,8 +239,9 @@ function ActionBarSelection(props: DivProps) {
   );
 }
 
-function ActionBarGroup(props: DivProps) {
+function ActionBarGroup(props: DivProps & { orientation?: Orientation }) {
   const {
+    orientation: orientationProp,
     onBlur: onBlurProp,
     onFocus: onFocusProp,
     onMouseDown: onMouseDownProp,
@@ -258,7 +260,8 @@ function ActionBarGroup(props: DivProps) {
   const isClickFocusRef = React.useRef(false);
   const itemsRef = React.useRef<Map<string, ItemData>>(new Map());
 
-  const { dir, orientation } = useActionBarContext(GROUP_NAME);
+  const { dir, orientation: rootOrientation } = useActionBarContext(GROUP_NAME);
+  const orientation = orientationProp ?? rootOrientation;
 
   const onItemFocus = React.useCallback((tabStopId: string) => {
     setTabStopId(tabStopId);
@@ -350,6 +353,7 @@ function ActionBarGroup(props: DivProps) {
 
   const focusContextValue = React.useMemo<FocusContextValue>(
     () => ({
+      orientation,
       tabStopId,
       onItemFocus,
       onItemShiftTab,
@@ -360,6 +364,7 @@ function ActionBarGroup(props: DivProps) {
       getItems,
     }),
     [
+      orientation,
       tabStopId,
       onItemFocus,
       onItemShiftTab,
@@ -420,8 +425,9 @@ function ActionBarItem(props: ActionBarItemProps) {
   const composedRef = useComposedRefs(ref, itemRef);
   const isMouseClickRef = React.useRef(false);
 
-  const { onOpenChange, dir, orientation, loop } = useActionBarContext(ITEM_NAME);
+  const { onOpenChange, dir, loop } = useActionBarContext(ITEM_NAME);
   const focusContext = useFocusContext(ITEM_NAME);
+  const { orientation } = focusContext;
 
   const itemId = React.useId();
   const isTabStop = focusContext.tabStopId === itemId;

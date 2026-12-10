@@ -2,7 +2,7 @@
 
 import { enUSActionBar, type TableActionBarLocale } from '@/i18n/locale';
 import type { Table } from '@tanstack/react-table';
-import { Download, Trash2, X, ChevronDown } from 'lucide-react';
+import { ChevronDown, Download, Trash2, X } from 'lucide-react';
 import * as React from 'react';
 import {
   ActionBar,
@@ -26,6 +26,9 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
 } from '@wordrhyme/shadcn';
 import { getSelectedTableRows } from '@/lib/data-table';
 import { exportTableToCSV } from '@/lib/export';
@@ -111,6 +114,8 @@ const DEFAULT_DELETE_CONFIRMATION: BatchDeleteConfirmation = {
   confirm: '确认删除',
 };
 
+const MAX_INLINE_ACTIONS = 4;
+
 function isBatchCustomAction<TData>(
   action: BatchActionItem<TData>,
 ): action is BatchCustomActionItem<TData> {
@@ -153,6 +158,7 @@ export function AutoTableActionBar<TData>({
   deleteConfirmation = DEFAULT_DELETE_CONFIRMATION,
 }: AutoTableActionBarProps<TData>) {
   const locale = React.useMemo(() => ({ ...enUSActionBar, ...localeProp }), [localeProp]);
+  const moreLabel = locale.more ?? enUSActionBar.more;
   const rows = getSelectedTableRows(table);
   const selectedRows = React.useMemo(() => rows.map((row) => row.original), [rows]);
   const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
@@ -233,11 +239,12 @@ export function AutoTableActionBar<TData>({
   );
 
   const renderComponent = React.useCallback(
-    (
-      component:
-        | React.ReactNode
-        | ((context: BatchActionContext<TData>) => React.ReactNode),
-    ) => (typeof component === 'function' ? component(actionContext) : component),
+    (component: NonNullable<BatchActionItem<TData>['component']>, key: string) => {
+      const content =
+        typeof component === 'function' ? component(actionContext) : component;
+      if (content == null || typeof content === 'boolean') return null;
+      return <React.Fragment key={key}>{content}</React.Fragment>;
+    },
     [actionContext],
   );
 
@@ -278,7 +285,7 @@ export function AutoTableActionBar<TData>({
       if (!visible) return null;
 
       if (action.component) {
-        return renderComponent(action.component);
+        return renderComponent(action.component, action.id ?? action.type);
       }
 
       if (action.type === 'batchUpdate') {
@@ -362,18 +369,14 @@ export function AutoTableActionBar<TData>({
   const renderCustomAction = React.useCallback(
     (action: BatchCustomActionItem<TData>, index: number) => {
       if (action.component) {
-        return (
-          <React.Fragment key={`custom-${index}`}>
-            {renderComponent(action.component)}
-          </React.Fragment>
-        );
+        return renderComponent(action.component, action.id ?? `custom-${index}`);
       }
 
       if (!action.label || !action.onClick) return null;
 
       return (
         <ActionBarItem
-          key={`custom-${index}`}
+          key={action.id ?? `custom-${index}`}
           variant={action.variant === 'destructive' ? 'destructive' : 'secondary'}
           onClick={(event) => action.onClick?.(selectedRows, actionContext, event)}
         >
@@ -394,14 +397,12 @@ export function AutoTableActionBar<TData>({
     let resolvedActions = configuredActions?.filter((action) => !action.hidden);
 
     if (configuredActions === undefined) {
-      return (
-        <>
-          {renderBuiltinAction({ type: 'batchUpdate' })}
-          {extraActions}
-          {showDefaultExport && renderBuiltinAction({ type: 'export' })}
-          {renderBuiltinAction({ type: 'delete' })}
-        </>
-      );
+      return [
+        renderBuiltinAction({ type: 'batchUpdate' }),
+        extraActions,
+        showDefaultExport && renderBuiltinAction({ type: 'export' }),
+        renderBuiltinAction({ type: 'delete' }),
+      ];
     }
 
     if (!resolvedActions || resolvedActions.length === 0) {
@@ -443,32 +444,33 @@ export function AutoTableActionBar<TData>({
         .filter((action) => action.position !== 'start')
         .map((action, index) => renderCustomAction(action, index));
 
-      return (
-        <>
-          {startNodes}
-          {renderBuiltinAction({ type: 'batchUpdate' })}
-          {extraActions}
-          {showDefaultExport && renderBuiltinAction({ type: 'export' })}
-          {renderBuiltinAction({ type: 'delete' })}
-          {endNodes}
-        </>
-      );
+      return [
+        startNodes,
+        renderBuiltinAction({ type: 'batchUpdate' }),
+        extraActions,
+        showDefaultExport && renderBuiltinAction({ type: 'export' }),
+        renderBuiltinAction({ type: 'delete' }),
+        endNodes,
+      ];
     }
 
     return resolvedActions.map((action, index) => {
       if (action.type === 'custom') {
         return renderCustomAction(action, index);
       }
-      return (
-        <React.Fragment key={action.type}>{renderBuiltinAction(action)}</React.Fragment>
-      );
+      return renderBuiltinAction(action);
     });
   }, [actions, extraActions, renderBuiltinAction, renderCustomAction, showDefaultExport]);
+
+  const visibleActions = React.Children.toArray(renderedActions);
+  const inlineActions = visibleActions.slice(0, MAX_INLINE_ACTIONS);
+  const overflowActions = visibleActions.slice(MAX_INLINE_ACTIONS);
 
   return (
     <ActionBar
       open={rows.length > 0}
       onOpenChange={onOpenChange}
+      align="center"
       className="w-max max-w-[calc(100%-2rem)]"
     >
       <ActionBarSelection className="shrink-0 whitespace-nowrap">
@@ -478,10 +480,42 @@ export function AutoTableActionBar<TData>({
           <X />
         </ActionBarClose>
       </ActionBarSelection>
-      <ActionBarSeparator className="shrink-0" />
-      <ActionBarGroup className="-m-1 min-w-0 overflow-x-auto p-1 [&>*]:shrink-0">
-        {renderedActions}
-      </ActionBarGroup>
+      {inlineActions.length > 0 && (
+        <>
+          <ActionBarSeparator className="shrink-0" />
+          <ActionBarGroup className="min-w-0">
+            <div className="-m-1 flex min-w-0 items-center gap-2 overflow-x-auto p-1 [&>*]:shrink-0">
+              {inlineActions}
+            </div>
+            {overflowActions.length > 0 && (
+              <Popover>
+                <PopoverTrigger asChild>
+                  <ActionBarItem
+                    className="shrink-0"
+                    onSelect={(event) => event.preventDefault()}
+                  >
+                    {moreLabel}
+                    <ChevronDown />
+                  </ActionBarItem>
+                </PopoverTrigger>
+                <PopoverContent
+                  aria-label={moreLabel}
+                  side="top"
+                  align="end"
+                  className="max-h-(--radix-popover-content-available-height) w-max max-w-(--radix-popover-content-available-width) overflow-y-auto p-1"
+                >
+                  <ActionBarGroup
+                    orientation="vertical"
+                    className="gap-1 [&>button]:justify-start"
+                  >
+                    {overflowActions}
+                  </ActionBarGroup>
+                </PopoverContent>
+              </Popover>
+            )}
+          </ActionBarGroup>
+        </>
+      )}
     </ActionBar>
   );
 }
