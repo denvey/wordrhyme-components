@@ -95,6 +95,7 @@ type CrudRouterReturn = ReturnType<typeof router> & {
 
 type CrudExtensionConfigRef<TContext = unknown> = {
   id?: string;
+  searchMode?: CrudRouterConfig['searchMode'];
   extensions?: CrudExtensionsConfig<TContext>;
 };
 
@@ -1233,7 +1234,7 @@ async function applyCrudExtensionFilters<TTable extends PgTable, TContext>(
 ): Promise<CrudExtensionInput> {
   const target = readCrudTarget(config);
   const filters = input.filters ?? [];
-  const terms = splitSearch(input.search);
+  const terms = splitSearch(input.search, config.searchMode);
   const search = terms[0] ?? '';
   if (!target || (filters.length === 0 && !search)) return input;
 
@@ -1270,7 +1271,15 @@ async function applyCrudExtensionFilters<TTable extends PgTable, TContext>(
           'CRUD extension queries require a provider with buildConditions; upgrade the Host/provider',
       });
     }
-    if (extensionSearch && !buildCrudSearchCondition({ table, search, searchColumns })) {
+    if (
+      extensionSearch &&
+      !buildCrudSearchCondition({
+        table,
+        search,
+        searchColumns,
+        searchMode: config.searchMode,
+      })
+    ) {
       throw new TRPCError({
         code: 'PRECONDITION_FAILED',
         message: 'CRUD search is not available',
@@ -1317,7 +1326,12 @@ async function applyCrudExtensionFilters<TTable extends PgTable, TContext>(
   if (
     extensionSearch &&
     !searchCondition &&
-    !buildCrudSearchCondition({ table, search, searchColumns })
+    !buildCrudSearchCondition({
+      table,
+      search,
+      searchColumns,
+      searchMode: config.searchMode,
+    })
   ) {
     throw new TRPCError({
       code: 'PRECONDITION_FAILED',
@@ -1348,21 +1362,29 @@ function buildCrudSearchWithExtensions<TTable extends PgTable>(
   table: TTable,
   input: CrudExtensionInput,
   searchColumns: CrudColumnCapability<TTable> | undefined,
+  searchMode: CrudRouterConfig['searchMode'],
 ): SQL | undefined {
   const baseCondition = buildCrudSearchCondition({
     table,
     search: input.search,
     searchColumns,
+    searchMode,
   });
   const extensionCondition = input[CRUD_EXTENSION_SEARCH];
   if (extensionCondition === undefined) return baseCondition;
   return baseCondition ? or(baseCondition, extensionCondition) : extensionCondition;
 }
 
-function splitSearch(search: string | undefined): string[] {
+function splitSearch(
+  search: string | undefined,
+  mode: CrudRouterConfig['searchMode'],
+): string[] {
+  const term = search?.trim();
+  if (!term) return [];
+  if (mode !== 'terms') return [term];
   return [
     ...new Set(
-      (search ?? '')
+      term
         .split(/[,，、]/)
         .map((term) => term.trim())
         .filter(Boolean),
@@ -1374,12 +1396,14 @@ function buildCrudSearchCondition<TTable extends PgTable>({
   table,
   search,
   searchColumns,
+  searchMode,
 }: {
   table: TTable;
   search: string | undefined;
   searchColumns: CrudColumnCapability<TTable> | undefined;
+  searchMode?: CrudRouterConfig['searchMode'];
 }): SQL | undefined {
-  const terms = splitSearch(search);
+  const terms = splitSearch(search, searchMode);
   if (terms.length === 0 || !Array.isArray(searchColumns) || searchColumns.length === 0) {
     return undefined;
   }
@@ -1872,7 +1896,12 @@ export function createCrudRouter<
         })
       : undefined;
 
-    const searchCondition = buildCrudSearchWithExtensions(table, effectiveInput, columns);
+    const searchCondition = buildCrudSearchWithExtensions(
+      table,
+      effectiveInput,
+      columns,
+      config.searchMode,
+    );
     const where = buildWhere(
       ctx,
       'list',
@@ -2707,6 +2736,7 @@ export function createCrudRouter<
               table,
               effectiveInput,
               columns,
+              config.searchMode,
             );
             const where = buildWhere(
               ctx,

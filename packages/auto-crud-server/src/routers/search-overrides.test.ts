@@ -32,7 +32,11 @@ type Caller = {
   counts(input: { queries: Array<SearchInput & { key: string }> }): Promise<unknown>;
 };
 
-function fixture(metadata: CrudExtensionMetadata = {}, disabled = false) {
+function fixture(
+  metadata: CrudExtensionMetadata = {},
+  disabled = false,
+  searchMode?: 'text' | 'terms',
+) {
   const execute = vi.fn(async (query: string, _params: unknown[]) => ({
     rows: query.includes('count(') ? [[0]] : [],
   }));
@@ -61,6 +65,7 @@ function fixture(metadata: CrudExtensionMetadata = {}, disabled = false) {
     selectSchema: schema,
     counts: true,
     search: disabled ? false : ['title', 'reference', 'email', 'phone'],
+    searchMode,
   });
   const context = {
     db,
@@ -203,7 +208,7 @@ describe('multiple search terms', () => {
     it.each([',', '，', '、'])(
       `uses OR search in ${operation} with %s`,
       async (separator) => {
-        const f = fixture();
+        const f = fixture({}, false, 'terms');
         f.buildConditions.mockImplementation(async ({ search }) => ({
           search: sql`'projection' ilike ${`%${search}%`}`,
         }));
@@ -233,7 +238,7 @@ describe('multiple search terms', () => {
   }
 
   it('trims mixed separators and ignores empty and duplicate terms', async () => {
-    const f = fixture();
+    const f = fixture({}, false, 'terms');
     await f.caller.list({ search: ' , order54 ， 、order50, order54、 ' });
     expect(f.buildConditions.mock.calls.map(([input]) => input.search)).toEqual([
       'order54',
@@ -243,7 +248,7 @@ describe('multiple search terms', () => {
   });
 
   it('preserves multiple terms without an extension provider', async () => {
-    const f = fixture();
+    const f = fixture({}, false, 'terms');
     const caller = f.router.createCaller({ db: f.db }) as unknown as Caller;
     await caller.list({ search: 'order54、order50' });
     expect(f.execute.mock.calls[0]![1]).toEqual(
@@ -253,11 +258,15 @@ describe('multiple search terms', () => {
   });
 
   it('supports multiple terms when only extension fields are searchable', async () => {
-    const f = fixture({
-      fields: Object.fromEntries(
-        ['title', 'reference', 'email', 'phone'].map((id) => [id, { search: false }]),
-      ),
-    });
+    const f = fixture(
+      {
+        fields: Object.fromEntries(
+          ['title', 'reference', 'email', 'phone'].map((id) => [id, { search: false }]),
+        ),
+      },
+      false,
+      'terms',
+    );
     f.buildConditions.mockImplementation(async ({ search }) => ({
       search: sql`'projection' ilike ${`%${search}%`}`,
     }));
@@ -270,7 +279,7 @@ describe('multiple search terms', () => {
   });
 
   it('keeps base and extension filters outside the OR search and builds filters once', async () => {
-    const f = fixture();
+    const f = fixture({}, false, 'terms');
     f.buildConditions.mockImplementation(async ({ filters, search }) => ({
       ...(filters.length ? { filter: sql`'status' = ${'review'}` } : {}),
       search: sql`'projection' ilike ${`%${search}%`}`,
@@ -307,5 +316,50 @@ describe('multiple search terms', () => {
         expect.arrayContaining(['store', 'review', '%order54%', '%order50%']),
       );
     }
+  });
+});
+
+describe('ordinary text search compatibility', () => {
+  for (const operation of ['list', 'export', 'counts'] as const) {
+    it.each([
+      [undefined, 'ACME, Inc'],
+      ['text', 'ACME, Inc'],
+      [undefined, '公司、分部'],
+      ['text', '公司、分部'],
+      [undefined, '公司，分部'],
+      ['text', '公司，分部'],
+    ] as const)(
+      `keeps the full text in ${operation} with mode %s`,
+      async (mode, search) => {
+        const f = fixture({}, false, mode);
+        f.buildConditions.mockImplementation(async ({ search }) => ({
+          search: sql`'projection' ilike ${`%${search}%`}`,
+        }));
+        if (operation === 'counts') {
+          await f.caller.counts({ queries: [{ key: 'all', search }] });
+        } else {
+          await f.caller[operation]({ search });
+        }
+        expect(f.buildConditions).toHaveBeenCalledOnce();
+        expect(f.buildConditions.mock.calls[0]![0].search).toBe(search);
+        expect(f.execute).toHaveBeenCalled();
+        for (const [query, params] of f.execute.mock.calls) {
+          expect(query).toContain('"title" ilike');
+          expect(query).toContain("'projection' ilike");
+          expect(params.filter((value) => typeof value === 'string')).toEqual(
+            Array(5).fill(`%${search}%`),
+          );
+        }
+      },
+    );
+  }
+
+  it('preserves full text without an extension provider by default', async () => {
+    const f = fixture();
+    const caller = f.router.createCaller({ db: f.db }) as unknown as Caller;
+    await caller.list({ search: 'ACME, Inc' });
+    expect(
+      f.execute.mock.calls[0]![1].filter((value) => typeof value === 'string'),
+    ).toEqual(Array(4).fill('%ACME, Inc%'));
   });
 });
