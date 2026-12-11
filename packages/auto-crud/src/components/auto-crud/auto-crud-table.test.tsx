@@ -3279,6 +3279,101 @@ describe('auto-crud table unified actions', () => {
     expect(screen.getByRole('button', { name: 'Batch 1' })).toBeTruthy();
   });
 
+  it.each([true, false])(
+    'shows More only when four visible batch actions are exceeded (can delete: %s)',
+    async (canDelete) => {
+      const resource = createResource();
+
+      render(
+        <AutoCrudTable
+          schema={schema}
+          resource={resource}
+          locale="zh-CN"
+          permissions={{ can: { delete: canDelete } }}
+          actions={{
+            batch: [
+              { type: 'batchUpdate' },
+              { type: 'custom', label: 'Hidden', hidden: true, onClick: vi.fn() },
+              { type: 'custom', label: 'First', onClick: vi.fn() },
+              { type: 'custom', label: 'Second', onClick: vi.fn() },
+              { type: 'custom', component: () => null },
+              { type: 'custom', label: 'Third', onClick: vi.fn() },
+              { type: 'custom', label: 'Fourth', onClick: vi.fn() },
+              { type: 'delete', label: 'Delete selected' },
+            ],
+          }}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Select row' }));
+
+      const toolbar = screen.getByRole('toolbar');
+      expect(toolbar.getAttribute('data-align')).toBe('center');
+      expect(
+        within(toolbar)
+          .getAllByRole('button')
+          .slice(1)
+          .map((button) => button.textContent),
+      ).toEqual(['First', 'Second', 'Third', 'Fourth', ...(canDelete ? ['更多'] : [])]);
+
+      if (canDelete) {
+        fireEvent.click(within(toolbar).getByRole('button', { name: '更多' }));
+        const more = await screen.findByRole('dialog', { name: '更多' });
+        fireEvent.click(within(more).getByRole('button', { name: 'Delete selected' }));
+        const confirmation = await screen.findByRole('alertdialog');
+        expect(resource.handlers.deleteMany).not.toHaveBeenCalled();
+        fireEvent.click(within(confirmation).getByRole('button', { name: '确认删除' }));
+        expect(resource.handlers.deleteMany).toHaveBeenCalledWith([
+          { id: '1', region: 'west' },
+        ]);
+        expect(screen.queryByRole('toolbar')).toBeNull();
+      }
+    },
+  );
+
+  it('keeps the configured order and interactions of overflowed batch actions', async () => {
+    const selected = vi.fn();
+
+    render(
+      <AutoCrudTable
+        schema={schema}
+        resource={createResource()}
+        locale="en-US"
+        actions={{
+          batch: [
+            { type: 'batchUpdate' },
+            ...['First', 'Second', 'Third', 'Fourth'].map((label) => ({
+              type: 'custom' as const,
+              label,
+              onClick: vi.fn(),
+            })),
+            {
+              type: 'custom',
+              component: ({ rows }) => (
+                <button type="button">Preview {rows.length}</button>
+              ),
+            },
+            { type: 'custom', label: 'Sync', onClick: (rows) => selected(rows) },
+            { type: 'delete', label: 'Delete selected' },
+          ],
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select row' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+
+    const more = await screen.findByRole('dialog', { name: 'More' });
+    expect(
+      within(more)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Preview 1', 'Sync', 'Delete selected']);
+    fireEvent.click(within(more).getByRole('button', { name: 'Sync' }));
+    expect(selected).toHaveBeenCalledWith([{ id: '1', region: 'west' }]);
+    expect(screen.queryByRole('toolbar')).toBeNull();
+  });
+
   it('keeps legacy row actions and table.batchActions compatibility', async () => {
     const legacyRowClick = vi.fn();
 
