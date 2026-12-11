@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { drizzle } from 'drizzle-orm/pg-proxy';
-import { sql, type SQL } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { pgTable, text } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
-import { createCrudRouter } from './_factory';
-import type { CrudExtensionMetadata } from '../types/config';
+import { baseListInputSchema, createCrudRouter } from './_factory';
+import type { CrudExtensionMetadata, CrudExtensionsProvider } from '../types/config';
 
 const records = pgTable('records', {
   id: text('id').primaryKey(),
@@ -20,11 +20,16 @@ const schema = z.object({
   email: z.string().nullable(),
   phone: z.string().nullable(),
 });
+type SearchInput = Pick<
+  z.input<typeof baseListInputSchema>,
+  'search' | 'filters' | 'joinOperator'
+>;
+
 type Caller = {
   meta(): Promise<{ capabilities: { search: { enabled: boolean; fields: string[] } } }>;
-  list(input: { search?: string }): Promise<unknown>;
-  export(input: { search?: string }): Promise<unknown>;
-  counts(input: { queries: Array<{ key: string; search: string }> }): Promise<unknown>;
+  list(input: SearchInput): Promise<unknown>;
+  export(input: SearchInput): Promise<unknown>;
+  counts(input: { queries: Array<SearchInput & { key: string }> }): Promise<unknown>;
 };
 
 function fixture(metadata: CrudExtensionMetadata = {}, disabled = false) {
@@ -46,8 +51,8 @@ function fixture(metadata: CrudExtensionMetadata = {}, disabled = false) {
     },
   });
   const getMetadata = vi.fn(async () => metadata);
-  const buildConditions = vi.fn(
-    async (): Promise<{ search?: SQL }> => ({ search: sql`false` }),
+  const buildConditions = vi.fn<NonNullable<CrudExtensionsProvider['buildConditions']>>(
+    async () => ({ search: sql`false` }),
   );
   const router = createCrudRouter({
     id: 'com.example.records',
@@ -190,5 +195,117 @@ describe('trusted field search overrides', () => {
     await caller.list({ search: '2244' });
     expect(f.execute.mock.calls[0]![0]).toContain('"email" ilike');
     expect(f.getMetadata).not.toHaveBeenCalled();
+  });
+});
+
+describe('multiple search terms', () => {
+  for (const operation of ['list', 'export', 'counts'] as const) {
+    it.each([',', '，', '、'])(
+      `uses OR search in ${operation} with %s`,
+      async (separator) => {
+        const f = fixture();
+        f.buildConditions.mockImplementation(async ({ search }) => ({
+          search: sql`'projection' ilike ${`%${search}%`}`,
+        }));
+        const input = { search: ['order54', 'order50', 'order49'].join(separator) };
+        if (operation === 'counts') {
+          await f.caller.counts({ queries: [{ key: 'all', ...input }] });
+        } else {
+          await f.caller[operation](input);
+        }
+        expect(f.buildConditions.mock.calls.map(([input]) => input.search)).toEqual([
+          'order54',
+          'order50',
+          'order49',
+        ]);
+        expect(f.execute).toHaveBeenCalled();
+        for (const [query, params] of f.execute.mock.calls) {
+          expect(query).toContain('"title" ilike');
+          expect(query).toContain("'projection' ilike");
+          expect(query).toContain(' or ');
+          for (const term of ['order54', 'order50', 'order49']) {
+            expect(params).toContain(`%${term}%`);
+          }
+          expect(params).not.toContain(`%${input.search}%`);
+        }
+      },
+    );
+  }
+
+  it('trims mixed separators and ignores empty and duplicate terms', async () => {
+    const f = fixture();
+    await f.caller.list({ search: ' , order54 ， 、order50, order54、 ' });
+    expect(f.buildConditions.mock.calls.map(([input]) => input.search)).toEqual([
+      'order54',
+      'order50',
+    ]);
+    expect(f.execute.mock.calls[0]![1]).not.toContain('%%');
+  });
+
+  it('preserves multiple terms without an extension provider', async () => {
+    const f = fixture();
+    const caller = f.router.createCaller({ db: f.db }) as unknown as Caller;
+    await caller.list({ search: 'order54、order50' });
+    expect(f.execute.mock.calls[0]![1]).toEqual(
+      expect.arrayContaining(['%order54%', '%order50%']),
+    );
+    expect(f.buildConditions).not.toHaveBeenCalled();
+  });
+
+  it('supports multiple terms when only extension fields are searchable', async () => {
+    const f = fixture({
+      fields: Object.fromEntries(
+        ['title', 'reference', 'email', 'phone'].map((id) => [id, { search: false }]),
+      ),
+    });
+    f.buildConditions.mockImplementation(async ({ search }) => ({
+      search: sql`'projection' ilike ${`%${search}%`}`,
+    }));
+    await f.caller.list({ search: 'order54、order50' });
+    const [query, params] = f.execute.mock.calls[0]!;
+    expect(query).not.toContain('"title" ilike');
+    expect(query).toContain("('projection' ilike");
+    expect(query).toContain(' or ');
+    expect(params).toEqual(expect.arrayContaining(['%order54%', '%order50%']));
+  });
+
+  it('keeps base and extension filters outside the OR search and builds filters once', async () => {
+    const f = fixture();
+    f.buildConditions.mockImplementation(async ({ filters, search }) => ({
+      ...(filters.length ? { filter: sql`'status' = ${'review'}` } : {}),
+      search: sql`'projection' ilike ${`%${search}%`}`,
+    }));
+    await f.caller.list({
+      search: 'order54、order50',
+      joinOperator: 'and',
+      filters: [
+        {
+          id: 'reference',
+          value: 'store',
+          variant: 'text',
+          operator: 'eq',
+          filterId: 'store',
+        },
+        {
+          id: 'status',
+          value: 'review',
+          variant: 'select',
+          operator: 'eq',
+          filterId: 'status',
+        },
+      ],
+    });
+    expect(f.buildConditions.mock.calls.map(([input]) => input.filters.length)).toEqual([
+      1, 0,
+    ]);
+    for (const [query, params] of f.execute.mock.calls) {
+      expect(query).toContain('"reference" =');
+      expect(query).toContain("'status' =");
+      expect(query).toContain(' and ');
+      expect(query).toContain(' or ');
+      expect(params).toEqual(
+        expect.arrayContaining(['store', 'review', '%order54%', '%order50%']),
+      );
+    }
   });
 });

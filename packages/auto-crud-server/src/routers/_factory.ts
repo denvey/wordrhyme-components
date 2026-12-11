@@ -1233,7 +1233,8 @@ async function applyCrudExtensionFilters<TTable extends PgTable, TContext>(
 ): Promise<CrudExtensionInput> {
   const target = readCrudTarget(config);
   const filters = input.filters ?? [];
-  const search = typeof input.search === 'string' ? input.search.trim() : '';
+  const terms = splitSearch(input.search);
+  const search = terms[0] ?? '';
   if (!target || (filters.length === 0 && !search)) return input;
 
   const filtersDisabled = filterableColumns === false;
@@ -1293,6 +1294,20 @@ async function applyCrudExtensionFilters<TTable extends PgTable, TContext>(
     ...(input.joinOperator ? { joinOperator: input.joinOperator } : {}),
     ...(extensionSearch ? { search } : {}),
   });
+  const searches: SQL[] = conditions.search ? [conditions.search] : [];
+  if (extensionSearch) {
+    for (const term of terms.slice(1)) {
+      const result = await provider.buildConditions({
+        id: target.id,
+        entityId,
+        filters: [],
+        ...(input.joinOperator ? { joinOperator: input.joinOperator } : {}),
+        search: term,
+      });
+      if (result.search) searches.push(result.search);
+    }
+  }
+  const searchCondition = or(...searches);
   if (extensionFilters.length > 0 && !conditions.filter) {
     throw new TRPCError({
       code: 'PRECONDITION_FAILED',
@@ -1301,7 +1316,7 @@ async function applyCrudExtensionFilters<TTable extends PgTable, TContext>(
   }
   if (
     extensionSearch &&
-    !conditions.search &&
+    !searchCondition &&
     !buildCrudSearchCondition({ table, search, searchColumns })
   ) {
     throw new TRPCError({
@@ -1315,8 +1330,8 @@ async function applyCrudExtensionFilters<TTable extends PgTable, TContext>(
     ...(extensionFilters.length > 0 && conditions.filter
       ? { [CRUD_EXTENSION_FILTER]: conditions.filter }
       : {}),
-    ...(extensionSearch && conditions.search
-      ? { [CRUD_EXTENSION_SEARCH]: conditions.search }
+    ...(extensionSearch && searchCondition
+      ? { [CRUD_EXTENSION_SEARCH]: searchCondition }
       : {}),
   };
 }
@@ -1344,6 +1359,17 @@ function buildCrudSearchWithExtensions<TTable extends PgTable>(
   return baseCondition ? or(baseCondition, extensionCondition) : extensionCondition;
 }
 
+function splitSearch(search: string | undefined): string[] {
+  return [
+    ...new Set(
+      (search ?? '')
+        .split(/[,，、]/)
+        .map((term) => term.trim())
+        .filter(Boolean),
+    ),
+  ];
+}
+
 function buildCrudSearchCondition<TTable extends PgTable>({
   table,
   search,
@@ -1353,8 +1379,8 @@ function buildCrudSearchCondition<TTable extends PgTable>({
   search: string | undefined;
   searchColumns: CrudColumnCapability<TTable> | undefined;
 }): SQL | undefined {
-  const term = typeof search === 'string' ? search.trim() : '';
-  if (!term || !Array.isArray(searchColumns) || searchColumns.length === 0) {
+  const terms = splitSearch(search);
+  if (terms.length === 0 || !Array.isArray(searchColumns) || searchColumns.length === 0) {
     return undefined;
   }
 
@@ -1366,7 +1392,6 @@ function buildCrudSearchCondition<TTable extends PgTable>({
     });
     if (!column) return [];
 
-    const pattern = `%${term}%`;
     const isJsonTextExpression =
       typeof columnRef !== 'string' &&
       columnRef.expression === undefined &&
@@ -1376,11 +1401,12 @@ function buildCrudSearchCondition<TTable extends PgTable>({
     // Only known text columns and the library's own JSON text expression stay
     // unwrapped. Arbitrary SQL expressions may return non-text values, so they
     // retain the compatibility cast unless they resolve to a text AnyColumn.
-    return [
-      isTextColumn || isJsonTextExpression
+    return terms.map((term) => {
+      const pattern = `%${term}%`;
+      return isTextColumn || isJsonTextExpression
         ? ilike(column, pattern)
-        : ilike(sql`${column}::text`, pattern),
-    ];
+        : ilike(sql`${column}::text`, pattern);
+    });
   });
 
   if (conditions.length === 0) return undefined;
