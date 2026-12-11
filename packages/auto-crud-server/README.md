@@ -1146,6 +1146,18 @@ create index tasks_tenant_created_at_id_idx
   where deleted_at is null;
 ```
 
+全局搜索默认按整段文本匹配，例如 `ACME, Inc` 不会被逗号拆分。
+需要批量查找订单编号等场景时，在 `createCrudRouter` 中显式配置 `searchMode: 'terms'`：
+
+```ts
+search: ['orderNumber'],
+searchMode: 'terms',
+```
+
+此模式支持英文逗号、中文逗号和顿号分隔，忽略空项、首尾空格与重复项；
+关键词按 OR 匹配。基础字段与扩展字段使用同一模式，列表、统计、导出保持一致，
+其他筛选条件继续叠加。省略该配置或设置 `searchMode: 'text'` 保留整串匹配。
+
 `search` 的 contains 查询使用 `ILIKE '%term%'`。PostgreSQL 普通 B-tree 无法高效处理，
 应为真实文本列配置 `pg_trgm` GIN 索引；JSON/custom expression 需要与生成 SQL 一致的
 表达式索引。

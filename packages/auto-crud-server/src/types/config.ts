@@ -877,6 +877,9 @@ export interface CrudRouterConfig<
    */
   search?: CrudColumnCapability<TTable>;
 
+  /** 搜索文本模式；默认整串匹配，terms 显式启用逗号、中文逗号和顿号分隔的任一匹配。 */
+  searchMode?: 'text' | 'terms';
+
   /**
    * 可过滤列白名单。
    *
