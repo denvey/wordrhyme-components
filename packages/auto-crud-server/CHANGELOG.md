@@ -1,5 +1,11 @@
 # @wordrhyme/auto-crud-server
 
+## 2.6.1
+
+### Patch Changes
+
+- 5ea23c8: Add opt-in searchMode: 'terms' for comma and ideographic comma separated OR search in lists, counts, and exports. Preserve full-text matching by default.
+
 ## 2.6.0
 
 ### Minor Changes
