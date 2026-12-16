@@ -2606,11 +2606,9 @@ export function createCrudRouter<
               config,
               splitInput,
               async (writeCtx) => {
-                // Major #5: 根据 isNew 决定使用 create 还是 update 的 inject
-                const injectData = resolved.getInject(
-                  writeCtx,
-                  isNew ? 'create' : 'update',
-                );
+                // INSERT values must use create injection even when a conflict is expected.
+                // Update expressions belong only in the atomic conflict SET below.
+                const injectData = resolved.getInject(writeCtx, 'create');
                 const data = { ...(splitInput.data as object), ...injectData };
 
                 // 使用 onConflictDoUpdate
@@ -2957,13 +2955,15 @@ export function createCrudRouter<
                     // 构建 set: 用 sql`excluded."col"` 引用待插入行的值
                     const updateFields = Object.keys(validRows[0]!.data as object);
                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    const setClause: Record<string, any> = {
-                      // 注入 update 时的额外字段（如 updatedAt）
-                      ...resolved.getInject(writeCtx, 'update'),
-                    };
+                    const setClause: Record<string, any> = {};
                     for (const key of updateFields) {
-                      setClause[key] = sql.raw(`excluded."${key}"`);
+                      const column = getTableColumn(table, key);
+                      if (column) {
+                        setClause[key] = sql`excluded.${sql.identifier(column.name)}`;
+                      }
                     }
+                    // Server-managed updates take precedence over imported values.
+                    Object.assign(setClause, resolved.getInject(writeCtx, 'update'));
 
                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
                     const results = await writeCtx.db
