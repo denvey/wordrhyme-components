@@ -3,9 +3,11 @@ import type {
   AutoCrudDataSourceContext,
   AutoCrudQueryCapabilities,
   AutoCrudTableProps,
+  BatchActionItem,
   UseAutoCrudResourceReturn,
 } from '../src';
 import { expect, fn, userEvent, waitFor, within } from '@storybook/test';
+import { Button } from '@wordrhyme/shadcn';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { AutoCrudTable, dataSources } from '../src';
@@ -178,6 +180,7 @@ interface AutoCrudTableStoryProps {
   tableSearch?: false | { placeholder?: string };
   form?: AutoCrudTableProps<typeof storeTableSchema>['form'];
   locale?: AutoCrudTableProps<typeof storeTableSchema>['locale'];
+  actions?: AutoCrudTableProps<typeof storeTableSchema>['actions'];
   expandedRow?: NonNullable<
     AutoCrudTableProps<typeof storeTableSchema>['table']
   >['expandedRow'];
@@ -195,6 +198,7 @@ function AutoCrudTableStory({
   expandedRow,
   form,
   locale = 'en-US',
+  actions,
 }: AutoCrudTableStoryProps) {
   const search = useLocationSearch();
   const [allRows, setAllRows] = useState(tableRows);
@@ -437,6 +441,7 @@ function AutoCrudTableStory({
           ),
         },
       ]}
+      actions={actions}
       locale={locale}
     />
   );
@@ -464,6 +469,45 @@ const meta = {
 
 export default meta;
 type Story = StoryObj<typeof meta>;
+
+export const BatchActionBar: Story = {
+  args: { locale: 'zh-CN' },
+  render: function BatchActionBarDemo(args) {
+    const [settlementFirst, setSettlementFirst] = useState(false);
+    const [lastAction, setLastAction] = useState('');
+    const action = (label: string): BatchActionItem<StoreRow> => ({
+      type: 'custom',
+      id: label,
+      label,
+      onClick: (rows) => setLastAction(`「${label}」处理了 ${rows.length} 条记录。`),
+    });
+    const settlement = action('供货结算收款');
+    const batch: BatchActionItem<StoreRow>[] = [
+      ...(settlementFirst ? [settlement] : []),
+      action('批量审核处理'),
+      action('批量转入配货'),
+      action('批量交运'),
+      { type: 'delete' },
+      ...(settlementFirst ? [] : [settlement]),
+      action('拉取选中'),
+    ];
+
+    return (
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-muted-foreground text-sm">
+            勾选任意行，再打开底部批量操作栏的「更多」。
+          </p>
+          <Button variant="outline" onClick={() => setSettlementFirst(!settlementFirst)}>
+            {settlementFirst ? '恢复默认顺序' : '将供货结算收款移到第一位'}
+          </Button>
+        </div>
+        <AutoCrudTableStory {...args} actions={{ batch }} />
+        {lastAction && <p role="status">{lastAction}</p>}
+      </div>
+    );
+  },
+};
 
 export const Basic: Story = {
   play: async ({ args, canvasElement, step }) => {
