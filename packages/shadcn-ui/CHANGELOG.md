@@ -1,5 +1,11 @@
 # @pixpilot/shadcn-ui
 
+## 2.1.7
+
+### Patch Changes
+
+- 0155502: Center the batch action bar and show the first four visible actions inline. Place the rest under More in their configured order and support vertical keyboard navigation.
+
 ## 2.1.6
 
 ### Patch Changes

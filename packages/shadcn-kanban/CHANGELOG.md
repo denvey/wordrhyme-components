@@ -1,5 +1,12 @@
 # @wordrhyme/shadcn-kanban
 
+## 1.1.9
+
+### Patch Changes
+
+- Updated dependencies [0155502]
+  - @wordrhyme/shadcn-ui@2.1.7
+
 ## 1.1.8
 
 ### Patch Changes
