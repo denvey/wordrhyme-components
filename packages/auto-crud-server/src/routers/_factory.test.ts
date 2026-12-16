@@ -2356,7 +2356,6 @@ describe('createCrudRouter', () => {
         status: 'todo',
       });
       expect(db.onConflictDoUpdate.mock.calls[0]?.[0].set).toEqual({
-        id: 'new-id',
         title: 'New Task',
         status: 'todo',
       });

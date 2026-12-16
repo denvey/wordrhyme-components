@@ -2587,7 +2587,7 @@ export function createCrudRouter<
             let isNew = true;
             let existing: TSelect | null = null;
 
-            if (inputId) {
+            if (inputId != null) {
               const idCondition = eq(getIdColumn(), inputId);
               // 软删除模式下，upsert 也应该排除已删除记录
               const where = buildWhere(ctx, 'get', idCondition);
@@ -2610,6 +2610,18 @@ export function createCrudRouter<
                 // Update expressions belong only in the atomic conflict SET below.
                 const injectData = resolved.getInject(writeCtx, 'create');
                 const data = { ...(splitInput.data as object), ...injectData };
+                // An explicit upsert key identifies the lookup/authorization target.
+                if (inputId != null) data[idField] = inputId;
+                const updateData = {
+                  ...(splitInput.data as object),
+                  ...resolved.getInject(writeCtx, 'update'),
+                };
+                // The conflict row keeps its identity, including a generated create key.
+                delete updateData[idField];
+                // Preserve RETURNING for key-only upserts without an empty SET.
+                if (!Object.values(updateData).some(value => value !== undefined)) {
+                  updateData[idField] = sql`${getIdColumn()}`;
+                }
 
                 // 使用 onConflictDoUpdate
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -2619,12 +2631,8 @@ export function createCrudRouter<
                   .values(data as any)
                   .onConflictDoUpdate({
                     target: getIdColumn(),
-                    // 更新时只使用 update 的 inject
                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    set: {
-                      ...(splitInput.data as object),
-                      ...resolved.getInject(writeCtx, 'update'),
-                    } as any,
+                    set: updateData as any,
                   })
                   .returning();
 

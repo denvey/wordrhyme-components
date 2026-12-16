@@ -742,6 +742,8 @@ export const tasksRouter = createCrudRouter({
 
 ### 使用 inject（强制注入字段）
 
+`inject` 继续覆盖普通字段。`upsert` 显式提供的 `idField` 用于预查、授权及 INSERT 冲突定位，不会被 create 注入替换；未提供主键且输入 schema 允许省略时，仍可由 create 注入生成。冲突更新不修改主键，包括 update 注入中的主键。此例外只适用于 upsert，普通 create 仍允许注入覆盖主键。
+
 ```typescript
 export const tasksRouter = createCrudRouter({
   table: tasks,
