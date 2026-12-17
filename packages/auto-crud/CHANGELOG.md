@@ -1,5 +1,11 @@
 # @wordrhyme/auto-crud
 
+## 1.24.7
+
+### Patch Changes
+
+- 23ddd19: Send a scalar value for single-select filters when batch search shares filter state with the table. Multi-select filters continue to send arrays.
+
 ## 1.24.6
 
 ### Patch Changes
