@@ -10,6 +10,7 @@
 
 import { TRPCError } from '@trpc/server';
 import {
+  aliasedTableColumn,
   and,
   asc,
   desc,
@@ -1692,6 +1693,17 @@ export function createCrudRouter<
   const getSoftDeleteColumn = () =>
     softDelete ? (table as any)[softDelete.column] : null;
 
+  const buildConflictSet = (ctx: TContext, fields: Record<string, unknown>) => {
+    const set = { ...fields, ...resolved.getInject(ctx, 'update') };
+    // RETURNING must keep the key used to match imported extension values.
+    delete set[idField];
+    if (!Object.values(set).some((value) => value !== undefined)) {
+      // A key-only conflict still needs a valid SET to return the existing row.
+      set[idField] = sql`${getIdColumn()}`;
+    }
+    return set;
+  };
+
   const buildOrderByExpressions = async (
     ctx: TContext,
     requestedSort: Array<{ id: string; desc: boolean }> | undefined,
@@ -2587,7 +2599,7 @@ export function createCrudRouter<
             let isNew = true;
             let existing: TSelect | null = null;
 
-            if (inputId) {
+            if (inputId != null) {
               const idCondition = eq(getIdColumn(), inputId);
               // 软删除模式下，upsert 也应该排除已删除记录
               const where = buildWhere(ctx, 'get', idCondition);
@@ -2606,12 +2618,12 @@ export function createCrudRouter<
               config,
               splitInput,
               async (writeCtx) => {
-                // Major #5: 根据 isNew 决定使用 create 还是 update 的 inject
-                const injectData = resolved.getInject(
-                  writeCtx,
-                  isNew ? 'create' : 'update',
-                );
+                // INSERT values must use create injection even when a conflict is expected.
+                // Update expressions belong only in the atomic conflict SET below.
+                const injectData = resolved.getInject(writeCtx, 'create');
                 const data = { ...(splitInput.data as object), ...injectData };
+                // An explicit upsert key identifies the lookup/authorization target.
+                if (inputId != null) data[idField] = inputId;
 
                 // 使用 onConflictDoUpdate
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -2621,12 +2633,7 @@ export function createCrudRouter<
                   .values(data as any)
                   .onConflictDoUpdate({
                     target: getIdColumn(),
-                    // 更新时只使用 update 的 inject
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    set: {
-                      ...(splitInput.data as object),
-                      ...resolved.getInject(writeCtx, 'update'),
-                    } as any,
+                    set: buildConflictSet(writeCtx, splitInput.baseValues),
                   })
                   .returning();
 
@@ -2954,15 +2961,14 @@ export function createCrudRouter<
                       );
                     const existingCount = existingIds.length;
 
-                    // 构建 set: 用 sql`excluded."col"` 引用待插入行的值
-                    const updateFields = Object.keys(validRows[0]!.data as object);
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    const setClause: Record<string, any> = {
-                      // 注入 update 时的额外字段（如 updatedAt）
-                      ...resolved.getInject(writeCtx, 'update'),
-                    };
-                    for (const key of updateFields) {
-                      setClause[key] = sql.raw(`excluded."${key}"`);
+                    // Let Drizzle resolve both explicit column names and configured casing.
+                    const importedFields: Record<string, SQL> = {};
+                    for (const key of Object.keys(validRows[0]!.baseValues)) {
+                      const column = getTableColumn(table, key);
+                      if (column) {
+                        importedFields[key] =
+                          sql`${aliasedTableColumn(column, 'excluded')}`;
+                      }
                     }
 
                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -2971,8 +2977,7 @@ export function createCrudRouter<
                       .values(values as any)
                       .onConflictDoUpdate({
                         target: getIdColumn(),
-                        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                        set: setClause as any,
+                        set: buildConflictSet(writeCtx, importedFields),
                       })
                       .returning({ id: getIdColumn() });
                     await saveCrudExtraValuesForRows(
