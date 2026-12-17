@@ -432,7 +432,12 @@ export function AutoTableSimpleFilters<TData>({
                   loading={meta.autoCrudFilterLoading}
                   searchValue={meta.autoCrudFilterSearchValue}
                   shouldFilter={meta.autoCrudFilterShouldFilter}
-                  onChange={(v) => updateFilter(column.id, v.length ? v : undefined)}
+                  onChange={(values) =>
+                    updateFilter(
+                      column.id,
+                      meta.variant === 'select' ? values[0] : values,
+                    )
+                  }
                   onPopupScroll={meta.autoCrudFilterOnPopupScroll}
                   onSearch={meta.autoCrudFilterOnSearch}
                 />
