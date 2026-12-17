@@ -1,13 +1,70 @@
+import { getCoreRowModel, useReactTable } from '@tanstack/react-table';
 import { useState } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { setDateFormatter } from '@/lib/format';
-import { SimpleDateFilter } from './auto-table-simple-filters';
+import { AutoTableSimpleFilters, SimpleDateFilter } from './auto-table-simple-filters';
+
+beforeAll(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+});
+
+afterAll(() => {
+  Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+});
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   setDateFormatter(undefined);
 });
+
+it.each([
+  { variant: 'select', operator: 'eq', value: 'north' },
+  { variant: 'multiSelect', operator: 'inArray', value: ['north'] },
+] as const)(
+  'sends $variant filter values in the shape expected by $operator',
+  async ({ variant, operator, value }) => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const onFiltersChange = vi.fn();
+    function Filters() {
+      const table = useReactTable({
+        data: [{ store: 'north' }],
+        columns: [
+          {
+            accessorKey: 'store',
+            meta: {
+              variant,
+              label: 'Store',
+              options: [{ label: 'North', value: 'north' }],
+            },
+          },
+        ],
+        getCoreRowModel: getCoreRowModel(),
+      });
+      return (
+        <AutoTableSimpleFilters
+          table={table}
+          filters={[]}
+          onFiltersChange={onFiltersChange}
+        />
+      );
+    }
+    render(<Filters />);
+    fireEvent.click(screen.getByRole('button', { name: 'Store' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'North' }));
+    expect(onFiltersChange).toHaveBeenCalledWith([
+      expect.objectContaining({ id: 'store', variant, operator, value }),
+    ]);
+  },
+);
 
 it.each([2, 14])('keeps selected September %s in the simple range filter', (day) => {
   setDateFormatter(() => 'wrong previous day', {
