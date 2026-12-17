@@ -837,8 +837,8 @@ export interface CrudRouterConfig<
   /**
    * 强制注入字段（写入时）
    * 返回的字段会强制覆盖用户输入（防止伪造）。
-   * upsert 例外：显式 idField 保持为查询/授权和 INSERT 的冲突键；
-   * 未提供时 create 注入仍可生成主键，冲突更新不会修改主键。
+   * 单条 upsert 保留显式 idField 作为查询、授权和 INSERT 的冲突键。
+   * 未提供时 create 注入仍可生成主键。单条 upsert 和导入的冲突更新都不会修改主键。
    *
    * @example
    * inject: (ctx) => ({ tenantId: ctx.user.tenantId, createdBy: ctx.user.id })

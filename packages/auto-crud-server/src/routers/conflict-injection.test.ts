@@ -5,20 +5,28 @@ import { integer, pgTable, text } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { createCrudRouter } from './_factory';
 
-const table = pgTable('versioned_items', {
-  id: text('id').primaryKey(),
-  totalPriceCents: integer('total_price_cents').notNull(),
-  version: integer('version').notNull().default(1),
-});
-function setup(existing: boolean) {
-  const queries: Array<{ query: string; params: unknown[] }> = [];
-  const db = drizzle(async (query, params) => {
-    queries.push({ query, params });
-    if (query.startsWith('select')) {
-      return { rows: existing ? [['item', 100, 7]] : [] };
-    }
-    return { rows: query.includes('returning "id",') ? [['item', 200, 8]] : [['item']] };
+function setup(existing: boolean, inferColumnName = false) {
+  const table = pgTable('versioned_items', {
+    id: text('id').primaryKey(),
+    totalPriceCents: (inferColumnName
+      ? integer()
+      : integer('total_price_cents')
+    ).notNull(),
+    version: integer('version').notNull().default(1),
   });
+  const queries: Array<{ query: string; params: unknown[] }> = [];
+  const db = drizzle(
+    async (query, params) => {
+      queries.push({ query, params });
+      if (query.startsWith('select')) {
+        return { rows: existing ? [['item', 100, 7]] : [] };
+      }
+      return {
+        rows: query.includes('returning "id",') ? [['item', 200, 8]] : [['item']],
+      };
+    },
+    inferColumnName ? { casing: 'snake_case' } : {},
+  );
   const router = createCrudRouter({
     table,
     inject: (_ctx, operation) =>
@@ -42,28 +50,68 @@ describe('conflict write injection', () => {
     },
   );
 
-  it('uses physical import columns and lets update injection override stale input', async () => {
-    const { caller, queries } = setup(true);
-    await caller.import({
-      rows: [{ id: 'item', totalPriceCents: 200, version: 2 }],
-      onConflict: 'upsert',
-    });
-    const statement = queries.find((entry) => entry.query.startsWith('insert'))!;
-    expect(statement.query).toContain(
-      '"total_price_cents" = excluded."total_price_cents"',
-    );
-    expect(statement.query).not.toContain('excluded."totalPriceCents"');
-    expect(statement.query).not.toContain('excluded."version"');
-    expect(statement.query).toContain('"version" = "versioned_items"."version" + 1');
-    expect(statement.params).toContain(1);
-    expect(statement.params).not.toContain(2);
-  });
+  it.each([false, true])(
+    'uses physical import columns and server updates (inferred=%s)',
+    async (inferred) => {
+      const { caller, queries } = setup(true, inferred);
+      await caller.import({
+        rows: [{ id: 'item', totalPriceCents: 200, version: 2 }],
+        onConflict: 'upsert',
+      });
+      const statement = queries.find((entry) => entry.query.startsWith('insert'))!;
+      expect(statement.query).toContain(
+        '"total_price_cents" = "excluded"."total_price_cents"',
+      );
+      expect(statement.query).not.toContain('"totalPriceCents"');
+      expect(statement.query).not.toContain('"excluded"."version"');
+      expect(statement.query).toContain('"version" = "versioned_items"."version" + 1');
+      expect(statement.params).toContain(1);
+      expect(statement.params).not.toContain(2);
+    },
+  );
 });
 
 describe.each(['id', 'recordKey'])('upsert conflict identity with %s', (idField) => {
   const identityTable = pgTable(`injected_${idField}`, {
     [idField]: text('record_key').primaryKey(),
     title: text('title').notNull(),
+  });
+  it('keeps the imported key for conflict updates and extension writes', async () => {
+    const queries: Array<{ query: string; params: unknown[] }> = [];
+    const db = drizzle(async (query, params) => {
+      queries.push({ query, params });
+      return { rows: [[params[0]]] };
+    });
+    const saveExtraValuesMany = vi.fn();
+    const router = createCrudRouter({
+      id: 'shop.items',
+      table: identityTable,
+      idField,
+      inject: (_, operation) =>
+        operation === 'update' ? { [idField]: 'replacement' } : {},
+    });
+    const caller = router.createCaller({
+      db,
+      tx: db,
+      crudExtensions: { saveExtraValuesMany },
+    } as any) as any;
+    await caller.import({
+      rows: [{ [idField]: 'original', title: 'after', ext: { color: 'red' } }],
+      onConflict: 'upsert',
+    });
+    const insert = queries.find((entry) => entry.query.startsWith('insert'))!;
+    expect(insert.params).toEqual(['original', 'after']);
+    expect(insert.query.split('do update set')[1]).not.toContain('"record_key" =');
+    expect(saveExtraValuesMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        rows: [
+          expect.objectContaining({
+            entityId: 'original',
+            extraValues: { color: 'red' },
+          }),
+        ],
+      }),
+    );
   });
   function identitySetup(existing: boolean) {
     const queries: Array<{ query: string; params: unknown[] }> = [];
@@ -132,13 +180,19 @@ describe.each(['id', 'recordKey'])('upsert conflict identity with %s', (idField)
         idField,
         inject: () => (undefinedInjection ? { title: undefined } : {}),
       });
-      const result = await (router.createCaller({ db } as any) as any).upsert({
+      const caller = router.createCaller({ db } as any) as any;
+      const result = await caller.upsert({
         [idField]: 'original',
       });
       expect(result.data[idField]).toBe('original');
-      expect(queries.find((query) => query.startsWith('insert'))).toContain(
-        `do update set "record_key" = "key_only_${idField}"."record_key"`,
-      );
+      await caller.import({ rows: [{ [idField]: 'original' }], onConflict: 'upsert' });
+      const inserts = queries.filter((query) => query.startsWith('insert'));
+      expect(inserts).toHaveLength(2);
+      for (const query of inserts) {
+        expect(query).toContain(
+          `do update set "record_key" = "key_only_${idField}"."record_key"`,
+        );
+      }
     },
   );
   it('keeps create injection overriding an explicit key on ordinary create', async () => {

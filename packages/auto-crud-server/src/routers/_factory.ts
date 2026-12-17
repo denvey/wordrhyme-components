@@ -10,6 +10,7 @@
 
 import { TRPCError } from '@trpc/server';
 import {
+  aliasedTableColumn,
   and,
   asc,
   desc,
@@ -1692,6 +1693,17 @@ export function createCrudRouter<
   const getSoftDeleteColumn = () =>
     softDelete ? (table as any)[softDelete.column] : null;
 
+  const buildConflictSet = (ctx: TContext, fields: Record<string, unknown>) => {
+    const set = { ...fields, ...resolved.getInject(ctx, 'update') };
+    // RETURNING must keep the key used to match imported extension values.
+    delete set[idField];
+    if (!Object.values(set).some((value) => value !== undefined)) {
+      // A key-only conflict still needs a valid SET to return the existing row.
+      set[idField] = sql`${getIdColumn()}`;
+    }
+    return set;
+  };
+
   const buildOrderByExpressions = async (
     ctx: TContext,
     requestedSort: Array<{ id: string; desc: boolean }> | undefined,
@@ -2612,16 +2624,6 @@ export function createCrudRouter<
                 const data = { ...(splitInput.data as object), ...injectData };
                 // An explicit upsert key identifies the lookup/authorization target.
                 if (inputId != null) data[idField] = inputId;
-                const updateData = {
-                  ...(splitInput.data as object),
-                  ...resolved.getInject(writeCtx, 'update'),
-                };
-                // The conflict row keeps its identity, including a generated create key.
-                delete updateData[idField];
-                // Preserve RETURNING for key-only upserts without an empty SET.
-                if (!Object.values(updateData).some(value => value !== undefined)) {
-                  updateData[idField] = sql`${getIdColumn()}`;
-                }
 
                 // 使用 onConflictDoUpdate
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -2631,8 +2633,7 @@ export function createCrudRouter<
                   .values(data as any)
                   .onConflictDoUpdate({
                     target: getIdColumn(),
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    set: updateData as any,
+                    set: buildConflictSet(writeCtx, splitInput.baseValues),
                   })
                   .returning();
 
@@ -2960,18 +2961,15 @@ export function createCrudRouter<
                       );
                     const existingCount = existingIds.length;
 
-                    // 构建 set: 用 sql`excluded."col"` 引用待插入行的值
-                    const updateFields = Object.keys(validRows[0]!.data as object);
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    const setClause: Record<string, any> = {};
-                    for (const key of updateFields) {
+                    // Let Drizzle resolve both explicit column names and configured casing.
+                    const importedFields: Record<string, SQL> = {};
+                    for (const key of Object.keys(validRows[0]!.baseValues)) {
                       const column = getTableColumn(table, key);
                       if (column) {
-                        setClause[key] = sql`excluded.${sql.identifier(column.name)}`;
+                        importedFields[key] =
+                          sql`${aliasedTableColumn(column, 'excluded')}`;
                       }
                     }
-                    // Server-managed updates take precedence over imported values.
-                    Object.assign(setClause, resolved.getInject(writeCtx, 'update'));
 
                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
                     const results = await writeCtx.db
@@ -2979,8 +2977,7 @@ export function createCrudRouter<
                       .values(values as any)
                       .onConflictDoUpdate({
                         target: getIdColumn(),
-                        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                        set: setClause as any,
+                        set: buildConflictSet(writeCtx, importedFields),
                       })
                       .returning({ id: getIdColumn() });
                     await saveCrudExtraValuesForRows(
