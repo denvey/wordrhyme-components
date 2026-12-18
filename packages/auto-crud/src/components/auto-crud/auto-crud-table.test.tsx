@@ -3374,6 +3374,42 @@ describe('auto-crud table unified actions', () => {
     expect(screen.queryByRole('toolbar')).toBeNull();
   });
 
+  it('places the available actions from a stateful contribution individually', async () => {
+    const runRefund = vi.fn();
+    function Contribution({ renderActions }: { renderActions: (actions: React.ReactNode) => React.ReactNode }) {
+      const [hasShipment, setHasShipment] = useState(false);
+      const [refunding, setRefunding] = useState(false);
+      return <>
+        {renderActions([
+          hasShipment && <button key="ship">Ship</button>,
+          <button key="bill">View bill</button>,
+          <button key="sync">Sync tracking</button>,
+          <button key="pull" onClick={() => setHasShipment(true)}>Pull</button>,
+          <button key="refund" onClick={() => setRefunding(true)}>Refund</button>,
+        ])}
+        {refunding && <button onClick={() => runRefund()}>Confirm refund</button>}
+      </>;
+    }
+    render(<AutoCrudTable schema={schema} resource={createResource()} locale="en-US"
+      actions={{ batch: [{ type: 'batchUpdate' }, {
+        type: 'custom', id: 'order-tools', expand: true,
+        component: ({ renderActions }) => <Contribution renderActions={renderActions!} />,
+      }] }} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select row' }));
+    const toolbar = screen.getByRole('toolbar');
+    expect(within(toolbar).queryByRole('button', { name: 'More' })).toBeNull();
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'Pull' }));
+    expect(within(toolbar).getAllByRole('button').slice(1).map(node => node.textContent))
+      .toEqual(['Ship', 'View bill', 'Sync tracking', 'Pull', 'More']);
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'More' }));
+    const menu = await screen.findByRole('dialog', { name: 'More' });
+    fireEvent.click(within(menu).getByRole('button', { name: 'Refund' }));
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'More' })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm refund' }));
+    expect(runRefund).toHaveBeenCalledOnce();
+  });
+
   it('keeps legacy row actions and table.batchActions compatibility', async () => {
     const legacyRowClick = vi.fn();
 

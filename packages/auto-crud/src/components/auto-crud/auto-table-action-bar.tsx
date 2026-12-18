@@ -51,6 +51,8 @@ export interface BatchActionContext<TData> {
   table: Table<TData>;
   /** 清空当前选择 */
   clearSelection: () => void;
+  /** For an expanded contribution, pass the currently available actions to the native bar. */
+  renderActions?: (actions: React.ReactNode) => React.ReactNode;
 }
 
 export type BatchBuiltinActionType = 'batchUpdate' | 'export' | 'delete';
@@ -79,6 +81,8 @@ export type BatchCustomActionItem<TData> = BatchActionMeta & {
   type: 'custom';
   /** 操作文本。传 component 时可省略 */
   label?: string;
+  /** Let a stateful component supply separate actions through context.renderActions. */
+  expand?: boolean;
   /** 自定义点击行为。传 component 时可省略 */
   onClick?: (
     rows: TData[],
@@ -115,6 +119,15 @@ const DEFAULT_DELETE_CONFIRMATION: BatchDeleteConfirmation = {
 };
 
 const MAX_INLINE_ACTIONS = 4;
+
+type ActionGroup<TData> = {
+  key: string;
+  render: (context: BatchActionContext<TData>) => React.ReactNode;
+};
+
+function isActionGroup<TData>(action: React.ReactNode | ActionGroup<TData>): action is ActionGroup<TData> {
+  return typeof action === 'object' && action !== null && 'render' in action && 'key' in action;
+}
 
 function isBatchCustomAction<TData>(
   action: BatchActionItem<TData>,
@@ -368,6 +381,9 @@ export function AutoTableActionBar<TData>({
 
   const renderCustomAction = React.useCallback(
     (action: BatchCustomActionItem<TData>, index: number) => {
+      if (action.expand && typeof action.component === 'function') {
+        return { key: action.id ?? `custom-${index}`, render: action.component };
+      }
       if (action.component) {
         return renderComponent(action.component, action.id ?? `custom-${index}`);
       }
@@ -462,60 +478,80 @@ export function AutoTableActionBar<TData>({
     });
   }, [actions, extraActions, renderBuiltinAction, renderCustomAction, showDefaultExport]);
 
-  const visibleActions = React.Children.toArray(renderedActions);
-  const inlineActions = visibleActions.slice(0, MAX_INLINE_ACTIONS);
-  const overflowActions = visibleActions.slice(MAX_INLINE_ACTIONS);
+  const renderBar = (actions: React.ReactNode[]) => {
+    const visibleActions = React.Children.toArray(actions);
+    const inlineActions = visibleActions.slice(0, MAX_INLINE_ACTIONS);
+    const overflowActions = visibleActions.slice(MAX_INLINE_ACTIONS);
 
-  return (
-    <ActionBar
-      open={rows.length > 0}
-      onOpenChange={onOpenChange}
-      align="center"
-      className="w-max max-w-[calc(100%-2rem)]"
-    >
-      <ActionBarSelection className="shrink-0 whitespace-nowrap">
-        <span className="font-medium">{locale.selected(rows.length)}</span>
-        <ActionBarSeparator />
-        <ActionBarClose aria-label={locale.clearSelection}>
-          <X />
-        </ActionBarClose>
-      </ActionBarSelection>
-      {inlineActions.length > 0 && (
-        <>
-          <ActionBarSeparator className="shrink-0" />
-          <ActionBarGroup className="min-w-0">
-            <div className="-m-1 flex min-w-0 items-center gap-2 overflow-x-auto p-1 [&>*]:shrink-0">
-              {inlineActions}
-            </div>
-            {overflowActions.length > 0 && (
-              <Popover>
-                <PopoverTrigger asChild>
-                  <ActionBarItem
-                    className="shrink-0"
-                    onSelect={(event) => event.preventDefault()}
+    return (
+      <ActionBar
+        open={rows.length > 0}
+        onOpenChange={onOpenChange}
+        align="center"
+        className="w-max max-w-[calc(100%-2rem)]"
+      >
+        <ActionBarSelection className="shrink-0 whitespace-nowrap">
+          <span className="font-medium">{locale.selected(rows.length)}</span>
+          <ActionBarSeparator />
+          <ActionBarClose aria-label={locale.clearSelection}>
+            <X />
+          </ActionBarClose>
+        </ActionBarSelection>
+        {inlineActions.length > 0 && (
+          <>
+            <ActionBarSeparator className="shrink-0" />
+            <ActionBarGroup className="min-w-0">
+              <div className="-m-1 flex min-w-0 items-center gap-2 overflow-x-auto p-1 [&>*]:shrink-0">
+                {inlineActions}
+              </div>
+              {overflowActions.length > 0 && (
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <ActionBarItem
+                      className="shrink-0"
+                      onSelect={(event) => event.preventDefault()}
+                    >
+                      {moreLabel}
+                      <ChevronDown />
+                    </ActionBarItem>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    aria-label={moreLabel}
+                    side="top"
+                    align="end"
+                    className="max-h-(--radix-popover-content-available-height) w-max max-w-(--radix-popover-content-available-width) overflow-y-auto p-1"
                   >
-                    {moreLabel}
-                    <ChevronDown />
-                  </ActionBarItem>
-                </PopoverTrigger>
-                <PopoverContent
-                  aria-label={moreLabel}
-                  side="top"
-                  align="end"
-                  className="max-h-(--radix-popover-content-available-height) w-max max-w-(--radix-popover-content-available-width) overflow-y-auto p-1"
-                >
-                  <ActionBarGroup
-                    orientation="vertical"
-                    className="gap-1 [&>button]:justify-start"
-                  >
-                    {overflowActions}
-                  </ActionBarGroup>
-                </PopoverContent>
-              </Popover>
-            )}
-          </ActionBarGroup>
-        </>
-      )}
-    </ActionBar>
-  );
+                    <ActionBarGroup
+                      orientation="vertical"
+                      className="gap-1 [&>button]:justify-start"
+                    >
+                      {overflowActions}
+                    </ActionBarGroup>
+                  </PopoverContent>
+                </Popover>
+              )}
+            </ActionBarGroup>
+          </>
+        )}
+      </ActionBar>
+    );
+  };
+
+  // The providers stay mounted when their actions become available or move into More.
+  const entries = (renderedActions ?? []).flat();
+  const renderGroups = (start: number, visible: React.ReactNode[]): React.ReactNode => {
+    const next = [...visible];
+    for (let index = start; index < entries.length; index++) {
+      const entry = entries[index];
+      if (isActionGroup<TData>(entry)) {
+        return <React.Fragment key={entry.key}>{entry.render({
+          ...actionContext,
+          renderActions: (actions) => renderGroups(index + 1, [...next, actions]),
+        })}</React.Fragment>;
+      }
+      next.push(entry);
+    }
+    return renderBar(next);
+  };
+  return rows.length ? renderGroups(0, []) : renderBar([]);
 }
