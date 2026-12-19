@@ -69,7 +69,13 @@ export interface TableActionBarLocale {
   more?: string;
 }
 
+export interface SavedViewsLocale {
+  all: string;
+  reorderHint: string;
+}
+
 export interface AutoCrudLocale {
+  savedViews?: SavedViewsLocale;
   /** Label shared by automatic tag assignment actions and their dialog. */
   tagAssignment?: (fieldLabel: string) => string;
   batchSearch?: BatchSearchLocale;
@@ -209,7 +215,13 @@ export const enUSTableControls: TableControlsLocale = {
   },
 };
 
+export const zhCNSavedViews: SavedViewsLocale = {
+  all: '全部',
+  reorderHint: '拖动手柄调整所有可见视图的显示顺序，仅对自己生效。“全部”固定在最前。保存后生效。',
+};
+
 export const zhCN: AutoCrudLocale = {
+  savedViews: zhCNSavedViews,
   tagAssignment: (label) => `设置${label}`,
   batchSearch: zhCNBatchSearch,
   tableControls: {
@@ -335,6 +347,10 @@ export const zhCN: AutoCrudLocale = {
 };
 
 export const enUS: AutoCrudLocale = {
+  savedViews: {
+    all: 'All',
+    reorderHint: 'Drag the handles to reorder visible views for yourself. “All” stays first. Save to apply.',
+  },
   tagAssignment: (label) => `Set ${label}`,
   batchSearch: enUSBatchSearch,
   tableControls: enUSTableControls,
@@ -414,6 +430,10 @@ export const enUS: AutoCrudLocale = {
 };
 
 export const jaJP: AutoCrudLocale = {
+  savedViews: {
+    all: 'すべて',
+    reorderHint: 'ハンドルをドラッグして、自分の表示順を変更します。「すべて」は先頭に固定されます。保存すると反映されます。',
+  },
   tableControls: {
     sort: {
       label: '並べ替え',
@@ -534,6 +554,10 @@ export const jaJP: AutoCrudLocale = {
 };
 
 export const koKR: AutoCrudLocale = {
+  savedViews: {
+    all: '전체',
+    reorderHint: '핸들을 드래그하여 나에게 표시되는 보기의 순서를 변경하세요. “전체”는 항상 맨 앞에 표시됩니다. 저장하면 적용됩니다.',
+  },
   tableControls: {
     sort: {
       label: '정렬',
@@ -654,6 +678,10 @@ export const koKR: AutoCrudLocale = {
 };
 
 export const frFR: AutoCrudLocale = {
+  savedViews: {
+    all: 'Tout',
+    reorderHint: 'Faites glisser les poignées pour réorganiser vos vues visibles. « Tout » reste en tête. Enregistrez pour appliquer les changements.',
+  },
   tableControls: {
     sort: {
       label: 'Trier les lignes',
@@ -776,6 +804,10 @@ export const frFR: AutoCrudLocale = {
 };
 
 export const deDE: AutoCrudLocale = {
+  savedViews: {
+    all: 'Alle',
+    reorderHint: 'Ziehen Sie die Griffe, um Ihre sichtbaren Ansichten neu anzuordnen. „Alle“ bleibt an erster Stelle. Speichern Sie, um die Änderungen anzuwenden.',
+  },
   tableControls: {
     sort: {
       label: 'Zeilen sortieren',
@@ -899,6 +931,10 @@ export const deDE: AutoCrudLocale = {
 };
 
 export const esES: AutoCrudLocale = {
+  savedViews: {
+    all: 'Todas',
+    reorderHint: 'Arrastra los controles para reordenar tus vistas visibles. «Todas» permanece al principio. Guarda para aplicar los cambios.',
+  },
   tableControls: {
     sort: {
       label: 'Ordenar filas',
