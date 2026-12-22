@@ -47,12 +47,20 @@ function isFilterKey(key: string, columnIds: Set<string>): boolean {
   return columnIds.has(base);
 }
 
-function parseValueByVariant(value: string, variant: FilterVariant): string | string[] {
-  if (variant === 'multiSelect') {
+function parseValueByVariant(
+  value: string,
+  variant: FilterVariant,
+  operator: FilterOperator,
+): string | string[] {
+  if (
+    variant === 'multiSelect' ||
+    ((variant === 'number' || variant === 'range') &&
+      (operator === 'inArray' || operator === 'notInArray'))
+  ) {
     return value ? value.split(',').filter(Boolean) : [];
   }
 
-  if (RANGE_VARIANTS.has(variant)) {
+  if (RANGE_VARIANTS.has(variant) && (variant !== 'range' || operator === 'isBetween')) {
     const parts = value.split(',');
     return [parts[0] ?? '', parts[1] ?? ''];
   }
@@ -125,7 +133,7 @@ export function parseReadableFilters<TData>(
     const parsedValue =
       operator === 'isEmpty' || operator === 'isNotEmpty'
         ? ''
-        : parseValueByVariant(rawValue, variant);
+        : parseValueByVariant(rawValue, variant, operator);
 
     filters.push({
       id: base as Extract<keyof TData, string>,
