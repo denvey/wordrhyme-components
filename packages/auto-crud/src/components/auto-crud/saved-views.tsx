@@ -435,8 +435,9 @@ function ViewMenu<TData>({
     };
   }, [columns, table, keys]);
   const current = useMemo(() => readQuery(), [readQuery, search]);
-  const dirty =
-    selected !== null && queryFingerprint(selected.query) !== queryFingerprint(current);
+  const dirty = selected
+    ? queryFingerprint(selected.query) !== queryFingerprint(current)
+    : current.filters.length > 0 || current.search !== '';
   const validateQuery = useCallback(
     (query: ViewQuery) => {
       const allowed = new Set(columns.map((column) => column.id));
@@ -772,7 +773,9 @@ function ViewMenu<TData>({
     setDialog(operation);
   };
   const selectValue = (value: string) => {
-    if (value === 'all') select(null);
+    // Radix emits an empty value when the active tab is clicked again.
+    if (value === '') select(selected);
+    else if (value === 'all') select(null);
     else {
       const view = viewItems.find((item) => `view:${item.id}` === value);
       if (view) select(view);
@@ -799,9 +802,9 @@ function ViewMenu<TData>({
     ) : null;
   const triggerLabel =
     display === 'tabs' ? '视图设置' : selected === null ? '切换视图' : undefined;
-  const viewActions = selected && (
+  const viewActions = (selected || dirty) && (
     <>
-      {canUpdate ? (
+      {selected && canUpdate ? (
         <Button
           type="button"
           size="sm"
@@ -881,6 +884,12 @@ function ViewMenu<TData>({
                 全部
                 {renderCount('all')}
                 {renderIndicator(selected === null)}
+                {selected === null && dirty && (
+                  <span
+                    aria-label="有未保存修改"
+                    className="size-1.5 rounded-full bg-current"
+                  />
+                )}
               </ToggleGroupItem>
               {viewItems.map((view, index) => (
                 <ToggleGroupItem
