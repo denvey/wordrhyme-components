@@ -1,5 +1,11 @@
 # @wordrhyme/auto-crud
 
+## 1.26.0
+
+### Minor Changes
+
+- 36371e5: Allow a stateful batch action contribution to supply individual actions through `expand` and `renderActions`. Only the actions supplied for the current selection count toward the native More menu.
+
 ## 1.25.0
 
 ### Minor Changes
