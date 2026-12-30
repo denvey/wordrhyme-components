@@ -1,5 +1,11 @@
 # @wordrhyme/auto-crud-server
 
+## 2.6.3
+
+### Patch Changes
+
+- 8d242e1: Parse numeric filter values by operator and reject invalid scalar comparisons before querying the database.
+
 ## 2.6.2
 
 ### Patch Changes

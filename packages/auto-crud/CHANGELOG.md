@@ -1,5 +1,12 @@
 # @wordrhyme/auto-crud
 
+## 1.24.8
+
+### Patch Changes
+
+- 5c7c349: Show modified filters on the All view and reapply the active view when its tab is clicked again.
+- 8d242e1: Parse numeric filter values by operator and reject invalid scalar comparisons before querying the database.
+
 ## 1.24.7
 
 ### Patch Changes
