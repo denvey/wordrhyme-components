@@ -278,15 +278,33 @@ export const tagFilterValueSchema = z
     'A tag cannot be both included and excluded',
   );
 
-const ordinaryFilterSchema = z.object({
-  id: z.string(),
-  value: z.union([z.string(), z.array(z.string())]),
-  variant: z.enum(dataTableConfig.filterVariants.filter((variant) => variant !== 'tags')),
-  operator: z.enum(
-    dataTableConfig.operators.filter((operator) => operator !== 'matches'),
-  ),
-  filterId: z.string(),
-});
+const ordinaryFilterSchema = z
+  .object({
+    id: z.string(),
+    value: z.union([z.string(), z.array(z.string())]),
+    variant: z.enum(
+      dataTableConfig.filterVariants.filter((variant) => variant !== 'tags'),
+    ),
+    operator: z.enum(
+      dataTableConfig.operators.filter((operator) => operator !== 'matches'),
+    ),
+    filterId: z.string(),
+  })
+  .superRefine((filter, ctx) => {
+    if (
+      (filter.variant === 'number' || filter.variant === 'range') &&
+      ['eq', 'ne', 'lt', 'lte', 'gt', 'gte'].includes(filter.operator) &&
+      (typeof filter.value !== 'string' ||
+        filter.value.trim() === '' ||
+        !Number.isFinite(Number(filter.value)))
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['value'],
+        message: 'Numeric comparisons require a single finite number',
+      });
+    }
+  });
 
 const filterItemSchema = z.union([
   ordinaryFilterSchema,
