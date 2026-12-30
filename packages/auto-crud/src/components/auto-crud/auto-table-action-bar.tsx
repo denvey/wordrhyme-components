@@ -125,8 +125,12 @@ type ActionGroup<TData> = {
   render: (context: BatchActionContext<TData>) => React.ReactNode;
 };
 
-function isActionGroup<TData>(action: React.ReactNode | ActionGroup<TData>): action is ActionGroup<TData> {
-  return typeof action === 'object' && action !== null && 'render' in action && 'key' in action;
+function isActionGroup<TData>(
+  action: React.ReactNode | ActionGroup<TData>,
+): action is ActionGroup<TData> {
+  return (
+    typeof action === 'object' && action !== null && 'render' in action && 'key' in action
+  );
 }
 
 function isBatchCustomAction<TData>(
@@ -544,10 +548,14 @@ export function AutoTableActionBar<TData>({
     for (let index = start; index < entries.length; index++) {
       const entry = entries[index];
       if (isActionGroup<TData>(entry)) {
-        return <React.Fragment key={entry.key}>{entry.render({
-          ...actionContext,
-          renderActions: (actions) => renderGroups(index + 1, [...next, actions]),
-        })}</React.Fragment>;
+        return (
+          <React.Fragment key={entry.key}>
+            {entry.render({
+              ...actionContext,
+              renderActions: (actions) => renderGroups(index + 1, [...next, actions]),
+            })}
+          </React.Fragment>
+        );
       }
       next.push(entry);
     }
