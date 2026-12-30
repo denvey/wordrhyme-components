@@ -3466,20 +3466,23 @@ describe('auto-crud table loading', () => {
     expect(screen.getByRole('table').hasAttribute('aria-busy')).toBe(false);
   });
 
-  it('suppresses empty text during an initial wait even when the renderer returns null', () => {
-    const resource = createResource({ data: [] });
-    resource.tableData.isLoading = true;
-    render(
-      <AutoCrudTable
-        schema={schema}
-        resource={resource}
-        table={{ renderLoading: () => null }}
-      />,
-    );
-    expect(screen.queryByText('No results.')).toBeNull();
-    expect(screen.queryByRole('status', { busy: true })).toBeNull();
-    expect(screen.getByRole('table', { busy: true })).toBeTruthy();
-  });
+  it.each([null, false, undefined])(
+    'keeps the table busy when the renderer returns %s',
+    (content) => {
+      const resource = createResource({ data: [] });
+      resource.tableData.isLoading = true;
+      render(
+        <AutoCrudTable
+          schema={schema}
+          resource={resource}
+          table={{ renderLoading: () => content }}
+        />,
+      );
+      expect(screen.queryByText('No results.')).toBeNull();
+      expect(screen.queryByRole('status', { busy: true })).toBeNull();
+      expect(screen.getByRole('table', { busy: true })).toBeTruthy();
+    },
+  );
 
   it('waits for the first result without flashing empty text or a default spinner', () => {
     const resource = createResource({ data: [], isFetching: true });

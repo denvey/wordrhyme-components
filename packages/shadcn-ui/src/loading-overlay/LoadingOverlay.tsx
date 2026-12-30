@@ -6,6 +6,7 @@ import React, { useLayoutEffect, useRef } from 'react';
 import { useDelayedVisibility } from '../hooks';
 
 const DEFAULT_DELAY = 0;
+const DEFAULT_LOADING_MESSAGE = 'Loading, please wait...';
 const FADE_DURATION = 300;
 
 export interface LoadingOverlayProps {
@@ -112,6 +113,21 @@ const LoadingOverlay: React.FC<LoadingOverlayProps> = (props) => {
 
   useLayoutEffect(() => {
     const overlay = overlayRef.current;
+    // A custom indicator can render its own localized status text.
+    if (
+      !overlay ||
+      indicator === undefined ||
+      message != null ||
+      overlay.textContent?.trim()
+    ) {
+      return undefined;
+    }
+    overlay.setAttribute('aria-label', DEFAULT_LOADING_MESSAGE);
+    return () => overlay.removeAttribute('aria-label');
+  }, [mounted, indicator, message]);
+
+  useLayoutEffect(() => {
+    const overlay = overlayRef.current;
     const container =
       mounted && scope === 'container' ? overlay?.parentElement : undefined;
     if (!overlay || !container) return () => {};
@@ -190,7 +206,7 @@ const LoadingOverlay: React.FC<LoadingOverlayProps> = (props) => {
           </div>
         )}
         {indicator === undefined && (
-          <span className="sr-only">{message || 'Loading, please wait...'}</span>
+          <span className="sr-only">{message || DEFAULT_LOADING_MESSAGE}</span>
         )}
       </div>
     </div>

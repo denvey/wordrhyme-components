@@ -28,7 +28,7 @@ export interface DataTableProps<TData> extends ComponentProps<'div'> {
   pagination?: TablePaginationOptions;
   classNames?: DataTableClassNames;
   actionBar?: ReactNode;
-  /** Overlay content while busy. Omit when idle, or pass null for a silent wait. */
+  /** Omit or pass false when idle. Pass null for a silent wait. */
   loadingContent?: ReactNode;
   /** Content mounted below an expanded row; row provides resolved cell contexts. */
   expandedRow?: (record: TData, row: Row<TData>) => ReactNode;
@@ -49,8 +49,8 @@ export function DataTable<TData>({
   ...props
 }: DataTableProps<TData>) {
   useDateFormatterVersion();
-  const loading = loadingContent !== undefined;
-  const showLoadingOverlay = loadingContent != null && loadingContent !== false;
+  const loading = loadingContent !== undefined && loadingContent !== false;
+  const showLoadingOverlay = loading && loadingContent !== null;
   const tableContainerRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {

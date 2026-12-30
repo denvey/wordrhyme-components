@@ -308,7 +308,7 @@ interface AutoCrudTableProps<TSchema> {
 
 #### 自定义列表加载提示
 
-`table.renderLoading` 只在列表请求期间调用。表格把返回的内容居中显示在表头以下的数据区域，工具栏和分页保持可用。省略该配置时，表格沿用原来的显示方式。
+`table.renderLoading` 在列表首次加载或刷新期间调用。表格把返回的内容居中显示在整个表体中，工具栏和分页保持可用。长表格的中心可能在当前视口之外。省略该配置时，表格沿用原来的显示方式。
 
 | 阶段      | 资源状态                                             | 表格行为                                                       |
 | --------- | ---------------------------------------------------- | -------------------------------------------------------------- |
@@ -344,9 +344,9 @@ import { cn } from '@wordrhyme/shadcn';
 />;
 ```
 
-返回 `null` 可隐藏提示，等待期间仍会标记表格为忙碌并隐藏空结果文案。两个请求标志都为假时，提示立即卸载，空结果和错误处理沿用原有逻辑。
+回调返回 `null`、`false` 或 `undefined` 可隐藏提示，等待期间仍会标记表格为忙碌并隐藏空结果文案。两个请求标志都为假时，提示立即卸载，空结果和错误处理沿用原有逻辑。
 
-单独使用 `AutoTable` 或 `DataTable` 时，传入 `loadingContent={pending ? <MyLoading /> : undefined}`。此属性只控制显示，不改变 `pagePending` 的选择行为。
+单独使用 `AutoTable` 或 `DataTable` 时，可传入 `loadingContent={pending && <MyLoading />}`。省略该属性或传入 `false`、`undefined` 表示空闲，传入 `null` 表示静默等待。此属性不改变 `pagePending` 的选择行为。
 
 在表格外直接使用 `@wordrhyme/shadcn-ui` 的 `LoadingOverlay` 时，省略 `indicator` 会显示默认图标，显式传入 `null` 会按 `size` 留出空位并保留 `message`。
 
