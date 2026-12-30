@@ -1,5 +1,11 @@
 # @pixpilot/shadcn-ui
 
+## 2.2.0
+
+### Minor Changes
+
+- d08ac46: Add an optional `table.renderLoading` callback to AutoCrudTable for initial loads and background refreshes. AutoTable and DataTable accept `loadingContent` without replacing rows or pagination. LoadingOverlay accepts a custom `indicator` or `null` to reserve the icon space while an asset loads.
+
 ## 2.1.7
 
 ### Patch Changes

@@ -1,5 +1,15 @@
 # @internal/storybook
 
+## 0.0.238
+
+### Patch Changes
+
+- Updated dependencies [d08ac46]
+  - @wordrhyme/shadcn-ui@2.2.0
+  - @wordrhyme/designable-formily-shadcn@0.2.16
+  - @wordrhyme/shadcn-auth@2.0.10
+  - @wordrhyme/formily-shadcn@2.1.8
+
 ## 0.0.237
 
 ### Patch Changes
