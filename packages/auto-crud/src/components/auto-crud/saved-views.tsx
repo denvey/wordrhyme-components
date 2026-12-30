@@ -2,6 +2,7 @@
 
 import type { Table } from '@tanstack/react-table';
 import type { ReactNode } from 'react';
+import type { SavedViewsLocale } from '@/i18n/locale';
 import type {
   PresetView,
   ResolvedView,
@@ -64,6 +65,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { getUrlParams, setSearchParams } from '@/hooks/use-url-state';
+import { zhCNSavedViews } from '@/i18n/locale';
 import { getSortingStateParser } from '@/lib/parsers';
 import type { AutoCrudQueryCapabilities } from '@/hooks/use-auto-crud-resource';
 import { applyReadableFilters, parseReadableFilters } from '@/lib/readable-filters';
@@ -80,7 +82,6 @@ import {
   writeViewPreferences,
 } from '@/lib/saved-views';
 import { cn } from '@/lib/utils';
-import { zhCNSavedViews, type SavedViewsLocale } from '@/i18n/locale';
 import { useAutoCrudConfig } from './auto-crud-provider';
 
 export interface SavedViewsConfig {
@@ -1189,9 +1190,7 @@ function ViewMenu<TData>({
               <p>删除「{selected?.name}」？数据和标签会保留。</p>
             ) : dialog === 'reorder' ? (
               <div className="grid gap-3">
-                <p className="text-sm text-muted-foreground">
-                  {locale.reorderHint}
-                </p>
+                <p className="text-sm text-muted-foreground">{locale.reorderHint}</p>
                 <Sortable
                   value={orderedViews}
                   onValueChange={setOrderedViews}
