@@ -6,6 +6,7 @@ import React, { useLayoutEffect, useRef } from 'react';
 import { useDelayedVisibility } from '../hooks';
 
 const DEFAULT_DELAY = 0;
+const DEFAULT_LOADING_MESSAGE = 'Loading, please wait...';
 const FADE_DURATION = 300;
 
 export interface LoadingOverlayProps {
@@ -23,6 +24,8 @@ export interface LoadingOverlayProps {
    * Whether to show the loader
    */
   show: boolean;
+  /** Replaces the spinner. Pass null to reserve its space while the indicator loads. */
+  indicator?: React.ReactNode;
   /**
    * Optional loading message to display below spinner
    */
@@ -71,6 +74,7 @@ const LoadingOverlay: React.FC<LoadingOverlayProps> = (props) => {
     backdrop = true,
     placement = 'center',
     show,
+    indicator,
     inDelay = DEFAULT_DELAY,
     outDelay = DEFAULT_DELAY,
     message,
@@ -106,6 +110,21 @@ const LoadingOverlay: React.FC<LoadingOverlayProps> = (props) => {
     default: 'text-sm',
     lg: 'text-base',
   }[size];
+
+  useLayoutEffect(() => {
+    const overlay = overlayRef.current;
+    // A custom indicator can render its own localized status text.
+    if (
+      !overlay ||
+      indicator === undefined ||
+      message != null ||
+      overlay.textContent?.trim()
+    ) {
+      return undefined;
+    }
+    overlay.setAttribute('aria-label', DEFAULT_LOADING_MESSAGE);
+    return () => overlay.removeAttribute('aria-label');
+  }, [mounted, indicator, message]);
 
   useLayoutEffect(() => {
     const overlay = overlayRef.current;
@@ -161,15 +180,19 @@ const LoadingOverlay: React.FC<LoadingOverlayProps> = (props) => {
         {...contentProps}
         className={cn('flex flex-col items-center gap-2', contentProps.className)}
       >
-        <Loader2
-          data-slot="loading-overlay-spinner"
-          className={cn(
-            'text-foreground animate-spin',
-            sizeClass,
-            slots?.spinner?.className,
-          )}
-          aria-hidden="true"
-        />
+        {indicator === undefined ? (
+          <Loader2
+            data-slot="loading-overlay-spinner"
+            className={cn(
+              'text-foreground animate-spin',
+              sizeClass,
+              slots?.spinner?.className,
+            )}
+            aria-hidden="true"
+          />
+        ) : (
+          (indicator ?? <span aria-hidden="true" className={sizeClass} />)
+        )}
         {message != null && (
           <div
             data-slot="loading-overlay-message"
@@ -182,8 +205,9 @@ const LoadingOverlay: React.FC<LoadingOverlayProps> = (props) => {
             {message}
           </div>
         )}
-        {/* Screen reader only text */}
-        <span className="sr-only">{message || 'Loading, please wait...'}</span>
+        {indicator === undefined && (
+          <span className="sr-only">{message || DEFAULT_LOADING_MESSAGE}</span>
+        )}
       </div>
     </div>
   );

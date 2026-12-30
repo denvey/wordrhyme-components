@@ -570,6 +570,8 @@ export interface AutoCrudTableProps<TSchema extends z.ZodObject<z.ZodRawShape>> 
     views?: AutoTableProps<TSchema>['views'];
     /** Optional controls; overrides the application registration for this CRUD id. */
     pagination?: TablePaginationOptions;
+    /** Return null or false to hide the indicator while the request remains active. */
+    renderLoading?: (phase: 'initial' | 'refresh') => React.ReactNode;
     /** 按元素分组的全局表格类名；列级 th/td 类名优先 */
     classNames?: DataTableClassNames;
     /** 隐藏的列 */
@@ -3105,6 +3107,13 @@ export function AutoCrudTable<TSchema extends z.ZodObject<z.ZodRawShape>>({
       }
     : false;
 
+  const { isLoading, isFetching } = resource.tableData;
+  let loadingContent: React.ReactNode;
+  if (tableConfig?.renderLoading && (isLoading || isFetching)) {
+    const content = tableConfig.renderLoading(isLoading ? 'initial' : 'refresh');
+    loadingContent = content === false || content === undefined ? null : content;
+  }
+
   return (
     <CrudResourceContext.Provider value={id}>
       <div className="space-y-4">
@@ -3145,6 +3154,7 @@ export function AutoCrudTable<TSchema extends z.ZodObject<z.ZodRawShape>>({
           getRowId={tableConfig?.getRowId}
           idKey={resourceIdKey}
           selectionScope={resource.tableData.selectionScope}
+          loadingContent={loadingContent}
           pagePending={
             resource.tableData.isLoading ||
             resource.tableData.isPlaceholderData ||

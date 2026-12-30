@@ -1,5 +1,11 @@
 import { flexRender, type Row, type Table as TanstackTable } from '@tanstack/react-table';
-import { Fragment, type ComponentProps, type ReactNode } from 'react';
+import {
+  Fragment,
+  type ComponentProps,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+} from 'react';
 import type { TablePaginationOptions } from '@/types/data-table';
 
 import { DataTablePagination } from '@/components/data-table/data-table-pagination';
@@ -11,6 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from '@wordrhyme/shadcn';
+import { LoadingOverlay } from '@wordrhyme/shadcn-ui';
 import { getColumnPinningStyle, getSelectedTableRows } from '@/lib/data-table';
 import { useDateFormatterVersion } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -21,6 +28,8 @@ export interface DataTableProps<TData> extends ComponentProps<'div'> {
   pagination?: TablePaginationOptions;
   classNames?: DataTableClassNames;
   actionBar?: ReactNode;
+  /** Omit or pass false when idle. Pass null for a silent wait. */
+  loadingContent?: ReactNode;
   /** Content mounted below an expanded row; row provides resolved cell contexts. */
   expandedRow?: (record: TData, row: Row<TData>) => ReactNode;
   /** Full-width content below a row, before expanded content and independent of expansion. */
@@ -30,6 +39,7 @@ export interface DataTableProps<TData> extends ComponentProps<'div'> {
 export function DataTable<TData>({
   table,
   actionBar,
+  loadingContent,
   pagination,
   expandedRow,
   rowFooter,
@@ -39,6 +49,34 @@ export function DataTable<TData>({
   ...props
 }: DataTableProps<TData>) {
   useDateFormatterVersion();
+  const loading = loadingContent !== undefined && loadingContent !== false;
+  const showLoadingOverlay = loading && loadingContent !== null;
+  const tableContainerRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    if (!showLoadingOverlay) return undefined;
+    const container = tableContainerRef.current;
+    const header = container?.querySelector('thead');
+    if (!container || !header) return undefined;
+
+    const updateHeaderHeight = () => {
+      container.style.setProperty(
+        '--data-table-header-height',
+        `${header.offsetHeight}px`,
+      );
+    };
+    updateHeaderHeight();
+
+    const observer =
+      typeof ResizeObserver === 'undefined'
+        ? undefined
+        : new ResizeObserver(updateHeaderHeight);
+    observer?.observe(header);
+    return () => {
+      observer?.disconnect();
+      container.style.removeProperty('--data-table-header-height');
+    };
+  }, [showLoadingOverlay]);
 
   const columns = [
     ...table.getLeftVisibleLeafColumns(),
@@ -60,10 +98,12 @@ export function DataTable<TData>({
     >
       {children}
       <div
-        className="overflow-hidden rounded-md border"
+        ref={tableContainerRef}
+        className={cn('overflow-hidden rounded-md border', loading && 'relative')}
         style={expandedRow ? { containerType: 'inline-size' } : undefined}
       >
         <Table
+          aria-busy={loading || undefined}
           className={classNames?.table}
           style={
             hasWidthCap
@@ -172,12 +212,20 @@ export function DataTable<TData>({
                   colSpan={table.getAllColumns().length}
                   className={cn('h-24 text-center', classNames?.td)}
                 >
-                  No results.
+                  {!loading && 'No results.'}
                 </TableCell>
               </TableRow>
             )}
           </TableBody>
         </Table>
+        {showLoadingOverlay && (
+          <LoadingOverlay
+            show
+            backdrop={false}
+            className="top-[var(--data-table-header-height,0px)] z-10"
+            indicator={loadingContent}
+          />
+        )}
       </div>
       <div className="flex flex-col gap-2.5">
         <DataTablePagination table={table} {...pagination} />

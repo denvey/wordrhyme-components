@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { getCoreRowModel, useReactTable } from '@tanstack/react-table';
+import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatDate, setDateFormatter } from '@/lib/format';
 import { zhCN } from '@/i18n/locale';
@@ -67,9 +68,11 @@ function makeTable(total: number | null = 394) {
 function PaginatedTable({
   pagination,
   pageCount = 7475,
+  loadingContent,
 }: {
   pagination?: TablePaginationOptions;
   pageCount?: number;
+  loadingContent?: ReactNode;
 }) {
   const table = useReactTable({
     columns: [],
@@ -79,8 +82,30 @@ function PaginatedTable({
     initialState: { pagination: { pageIndex: 27, pageSize: 10 } },
     pageCount,
   });
-  return <DataTable table={table} pagination={pagination} />;
+  return (
+    <DataTable table={table} pagination={pagination} loadingContent={loadingContent} />
+  );
 }
+
+it('restores the empty row when conditional loading content becomes false', () => {
+  const ui = (pending: boolean) => (
+    <PaginatedTable loadingContent={pending && <span>Loading stores</span>} />
+  );
+  const { rerender } = render(ui(true));
+  const table = screen.getByRole('table', { busy: true });
+  expect(screen.getByText('Loading stores')).toBeTruthy();
+  expect(screen.queryByText('No results.')).toBeNull();
+
+  rerender(ui(false));
+  expect(table.hasAttribute('aria-busy')).toBe(false);
+  expect(screen.queryByText('Loading stores')).toBeNull();
+  expect(screen.getByText('No results.')).toBeTruthy();
+
+  rerender(<PaginatedTable loadingContent={null} />);
+  expect(table.getAttribute('aria-busy')).toBe('true');
+  expect(screen.queryByRole('status', { busy: true })).toBeNull();
+  expect(screen.queryByText('No results.')).toBeNull();
+});
 
 describe('data table pagination', () => {
   const pagination = { showPageJump: true, locale: zhCN.pagination };

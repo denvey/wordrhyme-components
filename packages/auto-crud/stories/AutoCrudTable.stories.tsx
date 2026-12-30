@@ -7,7 +7,8 @@ import type {
   UseAutoCrudResourceReturn,
 } from '../src';
 import { expect, fn, userEvent, waitFor, within } from '@storybook/test';
-import { Button } from '@wordrhyme/shadcn';
+import { Button, cn } from '@wordrhyme/shadcn';
+import { Store } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { AutoCrudTable, dataSources } from '../src';
@@ -22,6 +23,7 @@ const storeTableSchema = z.object({
 type StoreRow = z.output<typeof storeTableSchema>;
 type StoreResource = UseAutoCrudResourceReturn<typeof storeTableSchema, StoreRow>;
 type StoreModalState = StoreResource['modal'];
+type LoadingPhase = 'initial' | 'refresh' | 'idle';
 
 const tableRows: StoreRow[] = [
   { storeId: '1', name: 'North Store', region: 'north', status: 'active' },
@@ -184,6 +186,11 @@ interface AutoCrudTableStoryProps {
   expandedRow?: NonNullable<
     AutoCrudTableProps<typeof storeTableSchema>['table']
   >['expandedRow'];
+  loadingPhase?: LoadingPhase;
+  initialRows?: StoreRow[];
+  renderLoading?: NonNullable<
+    AutoCrudTableProps<typeof storeTableSchema>['table']
+  >['renderLoading'];
 }
 
 function AutoCrudTableStory({
@@ -196,12 +203,15 @@ function AutoCrudTableStory({
     placeholder: 'Search stores...',
   },
   expandedRow,
+  loadingPhase = 'idle',
+  initialRows = tableRows,
+  renderLoading,
   form,
   locale = 'en-US',
   actions,
 }: AutoCrudTableStoryProps) {
   const search = useLocationSearch();
-  const [allRows, setAllRows] = useState(tableRows);
+  const [allRows, setAllRows] = useState(initialRows);
   const [modal, setModal] = useState<StoreModalState>(initialModalState);
   const rows = useMemo(() => filterRows(allRows, search), [allRows, search]);
 
@@ -342,10 +352,10 @@ function AutoCrudTableStory({
     () => ({
       idKey: 'storeId',
       tableData: {
-        data: rows,
+        data: loadingPhase === 'initial' ? [] : rows,
         pageCount: 1,
-        isLoading: false,
-        isFetching: false,
+        isLoading: loadingPhase === 'initial',
+        isFetching: loadingPhase !== 'idle',
       },
       capabilities,
       modal,
@@ -379,6 +389,7 @@ function AutoCrudTableStory({
       confirmDelete,
       copyRow,
       deleteMany,
+      loadingPhase,
       modal,
       openCreate,
       openDelete,
@@ -429,6 +440,7 @@ function AutoCrudTableStory({
         search: tableSearch,
         getRowId: (row) => row.storeId,
         expandedRow,
+        renderLoading,
       }}
       toolbar={[
         {
@@ -469,6 +481,70 @@ const meta = {
 
 export default meta;
 type Story = StoryObj<typeof meta>;
+
+const loadingPhases = [
+  { value: 'initial', label: '首次加载' },
+  { value: 'idle', label: '请求完成' },
+  { value: 'refresh', label: '后台刷新' },
+] as const;
+
+const loadingRows: StoreRow[] = [
+  ...tableRows,
+  { storeId: '3', name: 'Harbor Store', region: 'south', status: 'active' },
+];
+
+export const CustomLoading: Story = {
+  name: '自定义加载',
+  args: { locale: 'zh-CN', initialRows: loadingRows },
+  render: function CustomLoadingDemo(args) {
+    const [phase, setPhase] = useState<LoadingPhase>('refresh');
+    const [showIcon, setShowIcon] = useState(true);
+
+    return (
+      <div className="mx-auto max-w-5xl space-y-6">
+        <div className="flex flex-wrap gap-2">
+          {loadingPhases.map(({ value, label }) => (
+            <Button
+              key={value}
+              type="button"
+              variant={phase === value ? 'default' : 'outline'}
+              aria-pressed={phase === value}
+              onClick={() => setPhase(value)}
+            >
+              {label}
+            </Button>
+          ))}
+          <Button type="button" variant="outline" onClick={() => setShowIcon(!showIcon)}>
+            {showIcon ? '隐藏图标' : '显示图标'}
+          </Button>
+        </div>
+        <AutoCrudTableStory
+          {...args}
+          loadingPhase={phase}
+          renderLoading={(loadingPhase) => (
+            <div
+              className={cn(
+                'flex items-center gap-2 rounded-md px-3 py-1.5',
+                loadingPhase === 'refresh' &&
+                  'bg-foreground/1 backdrop-blur-xs backdrop-brightness-125 [.dark_&]:bg-foreground/3 [.dark_&]:backdrop-brightness-25',
+              )}
+            >
+              {showIcon && (
+                <Store
+                  aria-hidden="true"
+                  className="text-primary size-5 shrink-0 motion-safe:animate-pulse"
+                />
+              )}
+              <span className="text-sm font-medium">
+                {loadingPhase === 'initial' ? '正在加载店铺…' : '正在刷新店铺…'}
+              </span>
+            </div>
+          )}
+        />
+      </div>
+    );
+  },
+};
 
 export const BatchActionBar: Story = {
   args: { locale: 'zh-CN' },
