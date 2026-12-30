@@ -131,7 +131,7 @@ const filterModeConfig: Record<
 
 export interface AutoTableProps<T extends z.ZodObject<z.ZodRawShape>> extends Pick<
   DataTableProps<z.infer<T>>,
-  'expandedRow' | 'rowFooter'
+  'expandedRow' | 'rowFooter' | 'loadingContent'
 > {
   /** Stable CRUD identity for saved views and tag services. */
   resourceId?: string;
@@ -226,6 +226,7 @@ export function AutoTable<T extends z.ZodObject<z.ZodRawShape>>({
   idKey = 'id',
   selectionScope,
   pagePending = false,
+  loadingContent,
   expandedRow,
   rowFooter,
   defaultExpanded = false,
@@ -739,6 +740,7 @@ export function AutoTable<T extends z.ZodObject<z.ZodRawShape>>({
         }}
         table={table}
         classNames={classNames}
+        loadingContent={loadingContent}
         expandedRow={expandedRow}
         rowFooter={rowFooter}
       />
@@ -755,6 +757,7 @@ export function AutoTable<T extends z.ZodObject<z.ZodRawShape>>({
       pagination,
       actionBarLocale?.selected,
       classNames,
+      loadingContent,
       expandedRow,
       rowFooter,
       state.columnFilters,

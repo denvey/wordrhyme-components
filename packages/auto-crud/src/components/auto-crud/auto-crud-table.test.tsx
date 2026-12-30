@@ -3451,6 +3451,129 @@ describe('default details share list presentation labels', () => {
   );
 });
 
+describe('auto-crud table loading', () => {
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/stores');
+  });
+  afterEach(cleanup);
+
+  it('keeps the original empty row without a loading renderer', () => {
+    const resource = createResource({ data: [], isFetching: true });
+    resource.tableData.isLoading = true;
+    render(<AutoCrudTable schema={schema} resource={resource} />);
+    expect(screen.getByText('No results.')).toBeTruthy();
+    expect(screen.queryByRole('status', { busy: true })).toBeNull();
+    expect(screen.getByRole('table').hasAttribute('aria-busy')).toBe(false);
+  });
+
+  it('suppresses empty text during an initial wait even when the renderer returns null', () => {
+    const resource = createResource({ data: [] });
+    resource.tableData.isLoading = true;
+    render(
+      <AutoCrudTable
+        schema={schema}
+        resource={resource}
+        table={{ renderLoading: () => null }}
+      />,
+    );
+    expect(screen.queryByText('No results.')).toBeNull();
+    expect(screen.queryByRole('status', { busy: true })).toBeNull();
+    expect(screen.getByRole('table', { busy: true })).toBeTruthy();
+  });
+
+  it('waits for the first result without flashing empty text or a default spinner', () => {
+    const resource = createResource({ data: [], isFetching: true });
+    const ui = (pending: boolean, ready: boolean) => (
+      <AutoCrudTable
+        schema={schema}
+        resource={{
+          ...resource,
+          tableData: { ...resource.tableData, isLoading: pending, isFetching: pending },
+        }}
+        table={{
+          renderLoading: (phase) => (
+            <>
+              <span data-testid="icon-space">{ready && <img alt="Logo" />}</span>
+              {phase === 'initial' ? 'Loading stores' : 'Refreshing stores'}
+            </>
+          ),
+        }}
+      />
+    );
+    const { rerender } = render(ui(true, false));
+    const table = screen.getByRole('table');
+    const space = screen.getByTestId('icon-space');
+    expect(table.getAttribute('aria-busy')).toBe('true');
+    expect(screen.queryByText('No results.')).toBeNull();
+    const status = screen.getByRole('status', { busy: true });
+    expect(status.textContent).toBe('Loading stores');
+    expect(status.querySelector('svg')).toBeNull();
+    expect(space.childElementCount).toBe(0);
+    rerender(ui(true, true));
+    expect(screen.getByTestId('icon-space')).toBe(space);
+    expect(within(space).getByRole('img')).toBeTruthy();
+    expect(status.textContent).toBe('Loading stores');
+    rerender(ui(false, true));
+    expect(screen.queryByRole('status', { busy: true })).toBeNull();
+    expect(table.hasAttribute('aria-busy')).toBe(false);
+    expect(within(table).getByText('No results.')).toBeTruthy();
+  });
+
+  it('preserves rows, selection and pagination while refreshing, including placeholder pages', () => {
+    window.history.replaceState(null, '', '/stores?page=2');
+    const resource = createResource({ total: 60 });
+    const renderLoading = vi.fn((phase: string) => <span>{phase}</span>);
+    const ui = (changes: Partial<typeof resource.tableData>) => (
+      <AutoCrudTable
+        schema={schema}
+        resource={{
+          ...resource,
+          tableData: { ...resource.tableData, pageCount: 3, ...changes },
+        }}
+        locale="zh-CN"
+        table={{ renderLoading }}
+      />
+    );
+    const { rerender } = render(ui({}));
+    const row = screen.getByText('west').closest('tr');
+    const page = screen.getByText('第 2 / 3 页');
+    const checkbox = screen.getByRole<HTMLButtonElement>('checkbox', {
+      name: 'Select row',
+    });
+    fireEvent.click(checkbox);
+    expect(renderLoading).not.toHaveBeenCalled();
+
+    rerender(ui({ isFetching: true }));
+    expect(screen.getByRole('status', { busy: true }).textContent).toBe('refresh');
+    expect(screen.getByText('west').closest('tr')).toBe(row);
+    expect(screen.getByText('第 2 / 3 页')).toBe(page);
+    expect(checkbox.getAttribute('aria-checked')).toBe('true');
+    expect(checkbox.disabled).toBe(false);
+
+    rerender(ui({ isFetching: true, isPlaceholderData: true }));
+    expect(screen.getByRole('status', { busy: true }).textContent).toBe('refresh');
+    expect(checkbox.disabled).toBe(true);
+    expect(checkbox.getAttribute('aria-checked')).toBe('true');
+
+    rerender(ui({ error: new Error('Refresh failed') }));
+    expect(screen.queryByRole('status', { busy: true })).toBeNull();
+    expect(screen.getByText('west').closest('tr')).toBe(row);
+    expect(checkbox.disabled).toBe(false);
+    expect(checkbox.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('does not treat an empty error as an active request', () => {
+    const resource = createResource({ data: [] });
+    resource.tableData.error = new Error('List failed');
+    const renderLoading = vi.fn(() => 'Loading stores');
+    render(
+      <AutoCrudTable schema={schema} resource={resource} table={{ renderLoading }} />,
+    );
+    expect(renderLoading).not.toHaveBeenCalled();
+    expect(screen.getByText('No results.')).toBeTruthy();
+  });
+});
+
 describe('AutoCrudTable expandedRow', () => {
   beforeEach(() => {
     window.history.replaceState(null, '', '/stores');

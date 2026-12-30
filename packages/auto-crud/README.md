@@ -264,6 +264,7 @@ interface AutoCrudTableProps<TSchema> {
   table?: {
     hidden?: string[]; // 隐藏的列
     overrides?: Record<string, any>; // 列覆盖配置
+    renderLoading?: (phase: 'initial' | 'refresh') => React.ReactNode;
     getRowId?: (record: z.output<TSchema>) => string; // 稳定行标识；展开时必填
     expandedRow?: (
       record: z.output<TSchema>,
@@ -303,6 +304,58 @@ interface AutoCrudTableProps<TSchema> {
   /** @deprecated 新代码请使用 actions.toolbar */
   toolbarActions?: ToolbarActionConfig;
 }
+```
+
+#### 自定义列表加载提示
+
+`table.renderLoading` 只在列表请求期间调用。表格把返回的内容居中显示在表头以下的数据区域，工具栏和分页保持可用。省略该配置时，表格沿用原来的显示方式。
+
+| 阶段      | 资源状态                                             | 表格行为                                                       |
+| --------- | ---------------------------------------------------- | -------------------------------------------------------------- |
+| `initial` | `tableData.isLoading` 为真，即使 `isFetching` 也为真 | 保留表头和空行高度，隐藏 `No results.`                         |
+| `refresh` | 仅 `tableData.isFetching` 为真                       | 保留现有行、分页和选中状态。上一页的占位数据仍按原规则禁用勾选 |
+
+应用通过 `showIcon` 控制图标显隐。隐藏图标时，提示文字单独居中。启用图标时，下面的示例会在动画资源就绪前预留位置。刷新时只模糊提示后面的区域。
+
+```tsx
+import { cn } from '@wordrhyme/shadcn';
+
+<AutoCrudTable
+  schema={orderSchema}
+  resource={resource}
+  table={{
+    renderLoading: (phase) => (
+      <div
+        className={cn(
+          'flex items-center gap-2 rounded-md px-3 py-1.5',
+          phase === 'refresh' &&
+            'bg-foreground/1 backdrop-blur-xs backdrop-brightness-125 [.dark_&]:bg-foreground/3 [.dark_&]:backdrop-brightness-25',
+        )}
+      >
+        {showIcon && (
+          <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center">
+            {animationReady && <BrandAnimation />}
+          </span>
+        )}
+        <span>{phase === 'initial' ? '正在加载订单…' : '正在刷新订单…'}</span>
+      </div>
+    ),
+  }}
+/>;
+```
+
+返回 `null` 可隐藏提示，等待期间仍会标记表格为忙碌并隐藏空结果文案。两个请求标志都为假时，提示立即卸载，空结果和错误处理沿用原有逻辑。
+
+单独使用 `AutoTable` 或 `DataTable` 时，传入 `loadingContent={pending ? <MyLoading /> : undefined}`。此属性只控制显示，不改变 `pagePending` 的选择行为。
+
+在表格外直接使用 `@wordrhyme/shadcn-ui` 的 `LoadingOverlay` 时，省略 `indicator` 会显示默认图标，显式传入 `null` 会按 `size` 留出空位并保留 `message`。
+
+```tsx
+<LoadingOverlay
+  show={pending}
+  indicator={animationReady ? <BrandAnimation /> : null}
+  message="正在加载订单…"
+/>
 ```
 
 #### 展开行详情

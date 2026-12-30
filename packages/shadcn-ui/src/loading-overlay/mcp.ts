@@ -27,7 +27,8 @@ export const meta: ComponentMeta<LoadingOverlayDocumentedProps> = {
       type: '"top" | "bottom" | "center"',
       defaultValue: '"center"',
     },
-    message: 'Optional message rendered below the spinner.',
+    indicator: 'Replaces the spinner. Pass null to reserve its space without animation.',
+    message: 'Optional message rendered below the indicator.',
     inDelay: {
       description: 'Delay in milliseconds before showing the loader.',
       type: 'number',
