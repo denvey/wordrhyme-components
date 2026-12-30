@@ -3096,6 +3096,7 @@ export function AutoCrudTable<TSchema extends z.ZodObject<z.ZodRawShape>>({
   const views: ResolvedSavedViewsConfig | false = viewsEnabled
     ? {
         ...(typeof viewsEnabled === 'object' ? viewsEnabled : {}),
+        locale: locale.savedViews,
         countSource: resource.tableData.countSource,
         sortCapability: resource.capabilities?.sort,
         fieldsReady:

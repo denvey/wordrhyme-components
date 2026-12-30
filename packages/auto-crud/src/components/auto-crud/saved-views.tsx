@@ -2,6 +2,7 @@
 
 import type { Table } from '@tanstack/react-table';
 import type { ReactNode } from 'react';
+import type { SavedViewsLocale } from '@/i18n/locale';
 import type {
   PresetView,
   ResolvedView,
@@ -64,6 +65,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { getUrlParams, setSearchParams } from '@/hooks/use-url-state';
+import { zhCNSavedViews } from '@/i18n/locale';
 import { getSortingStateParser } from '@/lib/parsers';
 import type { AutoCrudQueryCapabilities } from '@/hooks/use-auto-crud-resource';
 import { applyReadableFilters, parseReadableFilters } from '@/lib/readable-filters';
@@ -123,6 +125,7 @@ export interface ViewCountSource {
 }
 
 export interface ResolvedSavedViewsConfig extends SavedViewsConfig {
+  locale?: SavedViewsLocale;
   countSource?: ViewCountSource;
   sortCapability?: AutoCrudQueryCapabilities['sort'];
 }
@@ -171,6 +174,7 @@ function ViewMenu<TData>({
   hiddenViews,
   scopeOptions,
   selector = 'dropdown',
+  locale = zhCNSavedViews,
   tabs,
   counts,
   countSource,
@@ -881,7 +885,7 @@ function ViewMenu<TData>({
               )}
             >
               <ToggleGroupItem value="all" className={tabClassName}>
-                全部
+                {locale.all}
                 {renderCount('all')}
                 {renderIndicator(selected === null)}
                 {selected === null && dirty && (
@@ -972,7 +976,7 @@ function ViewMenu<TData>({
                   onValueChange={selectValue}
                 >
                   <DropdownMenuRadioItem value="all">
-                    全部
+                    {locale.all}
                     {renderCount('all')}
                   </DropdownMenuRadioItem>
                   {viewItems.map((view, index) => (
@@ -1195,9 +1199,7 @@ function ViewMenu<TData>({
               <p>删除「{selected?.name}」？数据和标签会保留。</p>
             ) : dialog === 'reorder' ? (
               <div className="grid gap-3">
-                <p className="text-sm text-muted-foreground">
-                  拖动手柄调整所有可见视图的显示顺序，仅对自己生效。“全部”固定在最前。保存后生效。
-                </p>
+                <p className="text-sm text-muted-foreground">{locale.reorderHint}</p>
                 <Sortable
                   value={orderedViews}
                   onValueChange={setOrderedViews}
