@@ -1,5 +1,11 @@
 # @wordrhyme/auto-crud
 
+## 1.27.0
+
+### Minor Changes
+
+- f202ab6: Add a lightweight runtime entry for shared registries and date formatting, preserving the same instances used by the table and form entry.
+
 ## 1.26.0
 
 ### Minor Changes
