@@ -1,7 +1,10 @@
 import type { BatchSearchLocale } from './batch-search';
 import type { ImportIssue } from '@/hooks/use-auto-crud-resource';
 import { importError } from '@/lib/import-errors';
+import type { TablePaginationLocale } from '@/types/pagination';
 import { enUSBatchSearch, zhCNBatchSearch } from './batch-search';
+
+export type { TablePaginationLocale } from '@/types/pagination';
 
 /**
  * AutoCrud 国际化接口及内置语言包
@@ -44,21 +47,6 @@ export interface TableControlsLocale {
     search: string;
     empty: string;
   };
-}
-
-export interface TablePaginationLocale {
-  selected: (count: number, total: number) => string;
-  /** Selection summary when the server omits the total across pages. */
-  selectedCount?: (count: number) => string;
-  total: (count: number) => string;
-  rowsPerPage: string;
-  /** Use pageText in place of the current number when rendering an inline jump field. */
-  page: (page: number, total: number, pageText?: string) => string;
-  pageJump: string;
-  firstPage: string;
-  previousPage: string;
-  nextPage: string;
-  lastPage: string;
 }
 
 export interface TableActionBarLocale {

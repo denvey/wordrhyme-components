@@ -1,5 +1,5 @@
 import type * as React from 'react';
-import type { TablePaginationOptions } from '@/types/data-table';
+import type { TablePaginationOptions } from '@/types/pagination';
 
 export type AutoCrudFormComponentConfig = {
   component: React.ComponentType<any>;

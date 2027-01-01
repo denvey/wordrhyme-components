@@ -23,9 +23,14 @@
     },
     "./styles.css": "./dist/styles.css",
     "./runtime": {
-      "types": "./dist/runtime.d.ts",
-      "import": "./dist/runtime.js",
-      "require": "./dist/runtime.cjs"
+      "import": {
+        "types": "./dist/runtime.d.ts",
+        "default": "./dist/runtime.js"
+      },
+      "require": {
+        "types": "./dist/runtime.d.cts",
+        "default": "./dist/runtime.cjs"
+      }
     },
     "./position": {
       "types": "./dist/position.d.ts",
@@ -46,7 +51,7 @@
     "build": "tsdown",
     "build:watch": "tsdown --watch",
     "test": "vitest --run --passWithNoTests",
-    "test:runtime": "node scripts/check-runtime.mjs",
+    "test:runtime": "node scripts/check-runtime.mjs && tsc --noEmit --strict --module node18 --types node,react scripts/fixtures/runtime.mts scripts/fixtures/runtime.cts",
     "test:watch": "vitest --watch",
     "test:ui": "vitest --ui",
     "test:coverage": "vitest --coverage",

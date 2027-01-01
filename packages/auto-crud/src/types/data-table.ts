@@ -1,7 +1,8 @@
-import type { TablePaginationLocale } from '@/i18n/locale';
 import type { ColumnSort, Row, RowData } from '@tanstack/react-table';
 import type { DataTableConfig } from '@/config/data-table';
 import type { FilterItemSchema } from '@/lib/parsers';
+
+export type { TablePaginationOptions } from './pagination';
 
 export interface DataTableClassNames {
   table?: string;
@@ -11,19 +12,6 @@ export interface DataTableClassNames {
   tr?: string;
   th?: string;
   td?: string;
-}
-
-/** Optional pagination controls. Omitted options preserve the existing layout. */
-export interface TablePaginationOptions {
-  locale?: Partial<TablePaginationLocale>;
-  /** Show first/last page buttons at every viewport width; default remains lg-only. */
-  alwaysShowFirstLast?: boolean;
-  /** Hide optional controls when their measured content does not fit the container. */
-  responsive?: boolean;
-  /** Make the current page number editable; defaults to false. */
-  showPageJump?: boolean;
-  /** Accessible name of the page number input. */
-  pageJumpLabel?: string;
 }
 
 declare module '@tanstack/react-table' {

@@ -58,9 +58,11 @@ async function cjsBindings() {
     }),
   );
 }
+const esmRuntime = await import('@wordrhyme/auto-crud/runtime');
+const cjsRuntime = require('@wordrhyme/auto-crud/runtime');
 const pairs = [
-  [await import('../dist/index.js'), await import('../dist/runtime.js')],
-  [await cjsBindings(), require('../dist/runtime.cjs')],
+  [await import('@wordrhyme/auto-crud'), esmRuntime],
+  [await cjsBindings(), cjsRuntime],
 ];
 for (const [root, runtime] of pairs) {
   for (const name of names) {

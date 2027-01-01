@@ -42,3 +42,6 @@ jobs:
 
       - name: Run tests
         run: pnpm exec turbo run test --concurrency=1 -- --maxWorkers=2
+
+      - name: Check Auto CRUD runtime exports
+        run: pnpm --filter @wordrhyme/auto-crud test:runtime
