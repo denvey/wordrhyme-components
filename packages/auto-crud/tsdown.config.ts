@@ -5,11 +5,12 @@ import { fileURLToPath } from 'url';
 import { dirname } from 'path';
 
 export default defineConfig({
-  entry: ['src/index.ts', 'src/position.ts'],
+  entry: ['src/index.ts', 'src/position.ts', 'src/runtime.ts'],
   format: ['esm', 'cjs'],
   dts: true,
   clean: true,
-  splitting: false,
+  // Both public entries must use the same registry and formatter instances.
+  splitting: true,
   treeshake: true,
   hooks: {
     'build:done': (ctx) =>
