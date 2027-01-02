@@ -1,6 +1,18 @@
 'use client';
 
-import type { Row, Table, TableOptions, VisibilityState } from '@tanstack/react-table';
+import type {
+  ColumnDef,
+  Row,
+  Table,
+  TableOptions,
+  VisibilityState,
+} from '@tanstack/react-table';
+import type {
+  AdditionalSelection,
+  BatchActionConfig,
+  BatchDeleteConfirmation,
+  BatchUpdateField,
+} from './auto-table-action-bar';
 import type { BatchSearchLocale } from '@/i18n/batch-search';
 import { getExpandedRowModel } from '@tanstack/react-table';
 import { z } from 'zod';
@@ -44,12 +56,7 @@ import { isBatchSearchFilter } from '@/lib/batch-search';
 import { getSelectionTotal, readRowId, type RowSelectionScope } from '@/lib/data-table';
 import { AutoTableSimpleFilters } from './auto-table-simple-filters';
 import { AutoTableSearch } from './auto-table-search';
-import {
-  AutoTableActionBar,
-  type BatchActionConfig,
-  type BatchDeleteConfirmation,
-  type BatchUpdateField,
-} from './auto-table-action-bar';
+import { AutoTableActionBar } from './auto-table-action-bar';
 import { useDataTable } from '@/hooks/use-data-table';
 import type { TableSortState } from '@/hooks/use-sorting';
 import {
@@ -157,6 +164,9 @@ export interface AutoTableProps<T extends z.ZodObject<z.ZodRawShape>> extends Pi
   /** 按元素分组的全局表格类名 */
   classNames?: DataTableClassNames;
   enableRowSelection?: boolean;
+  /** Customize the selection column while preserving the table's full-row selection. */
+  selectionColumn?: Pick<ColumnDef<z.infer<T>>, 'cell' | 'header'>;
+  additionalSelection?: AdditionalSelection;
   /** URL keys shared with useAutoCrudResource. */
   queryKeys?: Partial<QueryKeys>;
   /** Initial visibility; users can still toggle columns in the view options. */
@@ -236,6 +246,8 @@ export function AutoTable<T extends z.ZodObject<z.ZodRawShape>>({
   overrides,
   classNames,
   enableRowSelection = true,
+  selectionColumn,
+  additionalSelection,
   queryKeys,
   initialColumnVisibility,
   exclude,
@@ -329,7 +341,7 @@ export function AutoTable<T extends z.ZodObject<z.ZodRawShape>>({
         [field]: { ...columnOverrides[field], hidden: false },
       });
     }
-    const dataColumns = createTableSchema(schema, {
+    const result = createTableSchema(schema, {
       overrides: columnOverrides,
       exclude,
     }).map((column) => {
@@ -339,9 +351,12 @@ export function AutoTable<T extends z.ZodObject<z.ZodRawShape>>({
         ? { ...column, enableHiding: false, enableSorting: false }
         : column;
     });
-    const result = enableRowSelection
-      ? [createSelectColumn<z.infer<T>>(), ...dataColumns]
-      : dataColumns;
+    if (enableRowSelection) {
+      const select = createSelectColumn<z.infer<T>>();
+      select.header = selectionColumn?.header ?? select.header;
+      select.cell = selectionColumn?.cell ?? select.cell;
+      result.unshift(select);
+    }
 
     let expandColumnId = 'expand';
     if (enableExpansion) {
@@ -405,6 +420,7 @@ export function AutoTable<T extends z.ZodObject<z.ZodRawShape>>({
     schema,
     overrides,
     enableRowSelection,
+    selectionColumn,
     enableExpansion,
     exclude,
     actions,
@@ -810,6 +826,7 @@ export function AutoTable<T extends z.ZodObject<z.ZodRawShape>>({
         {enableRowSelection && (
           <AutoTableActionBar
             table={table}
+            additionalSelection={additionalSelection}
             locale={actionBarLocale}
             onDeleteSelected={onDeleteSelected}
             onUpdateSelected={onUpdateSelected}

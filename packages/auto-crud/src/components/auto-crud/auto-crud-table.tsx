@@ -610,6 +610,8 @@ export interface AutoCrudTableProps<TSchema extends z.ZodObject<z.ZodRawShape>> 
     | 'rowFooter'
     | 'defaultExpanded'
     | 'enableRowSelection'
+    | 'selectionColumn'
+    | 'additionalSelection'
     | 'initialColumnVisibility'
     | 'queryKeys'
   >;
@@ -2558,14 +2560,16 @@ export function AutoCrudTable<TSchema extends z.ZodObject<z.ZodRawShape>>({
       crudActions.resolve<RowActionItem<z.output<TSchema>>>(id, 'row', ownerRowActions),
     [id, ownerRowActions, actionRegistryVersion],
   );
+  const preserveBatchIds = tableConfig?.additionalSelection !== undefined;
   const registryBatchActions = React.useMemo(
     () =>
       crudActions.resolve<BatchActionItem<z.output<TSchema>>>(
         id,
         'batch',
         ownerBatchActions,
+        { preserveIds: preserveBatchIds },
       ),
-    [id, ownerBatchActions, actionRegistryVersion],
+    [id, ownerBatchActions, actionRegistryVersion, preserveBatchIds],
   );
   const selectedCount = selectedRows.length;
   const selectedRowIds = React.useMemo(
@@ -3150,6 +3154,8 @@ export function AutoCrudTable<TSchema extends z.ZodObject<z.ZodRawShape>>({
               : undefined
           }
           enableRowSelection={tableConfig?.enableRowSelection}
+          selectionColumn={tableConfig?.selectionColumn}
+          additionalSelection={tableConfig?.additionalSelection}
           initialColumnVisibility={tableConfig?.initialColumnVisibility}
           getRowId={tableConfig?.getRowId}
           idKey={resourceIdKey}
@@ -3293,3 +3299,6 @@ export function AutoCrudTable<TSchema extends z.ZodObject<z.ZodRawShape>>({
     </CrudResourceContext.Provider>
   );
 }
+
+/** Allows consumers to coordinate an upgrade when AutoCrud is shared by the host. */
+AutoCrudTable.supportsAdditionalSelection = true;
