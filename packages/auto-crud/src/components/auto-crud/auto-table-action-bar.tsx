@@ -428,33 +428,37 @@ export function AutoTableActionBar<TData>({
       { type: 'delete' },
     ];
     const configuredActions = typeof actions === 'function' ? actions(defaults) : actions;
-    if (selectedRows.length === 0) {
-      if (!additionalSelection || additionalSelection.count <= 0) return null;
-      return configuredActions
-        ?.filter(isBatchCustomAction)
-        .filter(
-          (action) =>
-            !action.hidden &&
-            Boolean(action.component) &&
-            action.id !== undefined &&
-            additionalSelection.actionIds.includes(action.id),
-        )
-        .map(renderCustomAction);
-    }
-    let resolvedActions = configuredActions?.filter((action) => !action.hidden);
+    const hasSelectedRows = selectedRows.length > 0;
+    const itemActionIds =
+      additionalSelection && additionalSelection.count > 0
+        ? additionalSelection.actionIds
+        : undefined;
+    if (!hasSelectedRows && !itemActionIds?.length) return null;
 
-    if (configuredActions === undefined) {
-      return [
-        renderBuiltinAction({ type: 'batchUpdate' }),
-        extraActions,
-        showDefaultExport && renderBuiltinAction({ type: 'export' }),
-        renderBuiltinAction({ type: 'delete' }),
-      ];
-    }
+    const renderCustom = (action: BatchCustomActionItem<TData>, index: number) => {
+      if (
+        !hasSelectedRows &&
+        (!action.component ||
+          action.id === undefined ||
+          !itemActionIds?.includes(action.id))
+      ) {
+        return null;
+      }
+      return renderCustomAction(action, index);
+    };
+    const renderDefaults = () =>
+      hasSelectedRows
+        ? [
+            renderBuiltinAction({ type: 'batchUpdate' }),
+            extraActions,
+            showDefaultExport && renderBuiltinAction({ type: 'export' }),
+            renderBuiltinAction({ type: 'delete' }),
+          ]
+        : [];
 
-    if (!resolvedActions || resolvedActions.length === 0) {
-      return null;
-    }
+    if (configuredActions === undefined) return renderDefaults();
+    let resolvedActions = configuredActions.filter((action) => !action.hidden);
+    if (resolvedActions.length === 0) return null;
 
     let hasBuiltin = resolvedActions.some((action) => action.type !== 'custom');
 
@@ -485,27 +489,20 @@ export function AutoTableActionBar<TData>({
       const startNodes = resolvedActions
         .filter(isBatchCustomAction)
         .filter((action) => action.position === 'start')
-        .map((action, index) => renderCustomAction(action, index));
+        .map(renderCustom);
       const endNodes = resolvedActions
         .filter(isBatchCustomAction)
         .filter((action) => action.position !== 'start')
-        .map((action, index) => renderCustomAction(action, index));
+        .map(renderCustom);
 
-      return [
-        startNodes,
-        renderBuiltinAction({ type: 'batchUpdate' }),
-        extraActions,
-        showDefaultExport && renderBuiltinAction({ type: 'export' }),
-        renderBuiltinAction({ type: 'delete' }),
-        endNodes,
-      ];
+      return [startNodes, ...renderDefaults(), endNodes];
     }
 
     return resolvedActions.map((action, index) => {
       if (action.type === 'custom') {
-        return renderCustomAction(action, index);
+        return renderCustom(action, index);
       }
-      return renderBuiltinAction(action);
+      return hasSelectedRows ? renderBuiltinAction(action) : null;
     });
   }, [
     actions,

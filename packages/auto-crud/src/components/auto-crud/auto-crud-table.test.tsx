@@ -41,6 +41,7 @@ import type {
 } from './auto-crud-table';
 import { AutoCrudTable, setToolbarResolver } from './auto-crud-table';
 import { AutoTable } from './auto-table';
+import type { BatchActionItem } from './auto-table-action-bar';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AutoCrudProvider } from './auto-crud-provider';
 import {
@@ -3354,6 +3355,89 @@ describe('auto-crud table unified actions', () => {
       fireEvent.click(screen.getByRole('checkbox', { name: 'Order' }));
       expect(screen.getByRole('button', { name: 'Purchase 1' })).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Whole orders' })).toBeTruthy();
+    },
+  );
+
+  it.each([
+    {
+      mode: 'start/end',
+      relative: false,
+      explicitExport: false,
+      mixedOrder: ['First', 'Whole orders extra', 'Export orders', 'Second'],
+    },
+    {
+      mode: 'custom anchor',
+      relative: true,
+      explicitExport: false,
+      mixedOrder: ['Whole orders extra', 'Export orders', 'First', 'Second'],
+    },
+    {
+      mode: 'built-in anchor',
+      relative: true,
+      explicitExport: true,
+      mixedOrder: ['Export orders', 'First', 'Second'],
+    },
+  ])(
+    'preserves batch action positions with item-only selection ($mode)',
+    ({ relative, explicitExport, mixedOrder }) => {
+      const itemActions: BatchActionItem<Row>[] = [
+        {
+          type: 'custom',
+          id: 'second',
+          component: <button type="button">Second</button>,
+        },
+        {
+          type: 'custom',
+          id: 'first',
+          position: !relative
+            ? 'start'
+            : explicitExport
+              ? { anchor: 'export', side: 'after' }
+              : { anchor: 'second', side: 'before' },
+          component: <button type="button">First</button>,
+        },
+      ];
+      if (relative) {
+        itemActions.push({
+          type: 'custom',
+          id: 'missing-anchor',
+          position: { anchor: 'missing', side: 'after' },
+          component: <button type="button">Missing anchor</button>,
+        });
+      }
+      render(
+        <AutoTable
+          schema={schema}
+          data={createResource().tableData.data}
+          pageCount={1}
+          additionalSelection={{
+            count: 1,
+            value: ['item-1'],
+            actionIds: ['first', 'second', 'missing-anchor'],
+            clear: vi.fn(),
+          }}
+          actionBarLocale={{ export: 'Export orders' }}
+          actionBarExtra={
+            <button key="extra" type="button">
+              Whole orders extra
+            </button>
+          }
+          actionBarActions={[
+            ...(explicitExport ? [{ type: 'export' as const }] : []),
+            ...itemActions,
+          ]}
+        />,
+      );
+
+      const buttons = () =>
+        within(screen.getByRole('toolbar'))
+          .getAllByRole('button')
+          .slice(1)
+          .map((button) => button.textContent);
+      expect(buttons()).toEqual(['First', 'Second']);
+
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Select row' }));
+      expect(buttons()).toEqual(mixedOrder);
     },
   );
 
