@@ -3279,6 +3279,84 @@ describe('auto-crud table unified actions', () => {
     expect(screen.getByRole('button', { name: 'Batch 1' })).toBeTruthy();
   });
 
+  it.each([false, true])(
+    'keeps partial selections separate from whole-row actions (expanded: %s)',
+    (expand) => {
+      const resource = createResource();
+      function Example() {
+        const [partial, setPartial] = useState(true);
+        return (
+          <AutoCrudTable
+            id="supplemental-selection"
+            schema={schema}
+            resource={resource}
+            table={{
+              selectionColumn: {
+                cell: ({ row }) => (
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={row.getIsSelected() || (partial ? 'mixed' : false)}
+                    onClick={() => {
+                      setPartial(false);
+                      row.toggleSelected();
+                    }}
+                  >
+                    Order
+                  </button>
+                ),
+              },
+              additionalSelection: {
+                count: partial ? 1 : 0,
+                value: partial ? ['item-1'] : [],
+                actionIds: ['purchase'],
+                clear: () => setPartial(false),
+              },
+            }}
+            actions={{
+              batch: [
+                {
+                  type: 'custom',
+                  id: 'purchase',
+                  expand,
+                  component: (context): React.ReactNode => {
+                    const purchase = (
+                      <button type="button" onClick={context.clearSelection}>
+                        Purchase {(context.additionalSelection as string[]).join(',')}{' '}
+                        {context.rows.length}
+                      </button>
+                    );
+                    return context.renderActions
+                      ? context.renderActions(purchase)
+                      : purchase;
+                  },
+                },
+                {
+                  type: 'custom',
+                  id: 'whole',
+                  component: () => <button type="button">Whole orders</button>,
+                },
+                { type: 'delete' },
+              ],
+            }}
+          />
+        );
+      }
+      render(<Example />);
+      expect(
+        screen.getByRole('checkbox', { name: 'Order' }).getAttribute('aria-checked'),
+      ).toBe('mixed');
+      expect(screen.queryByRole('button', { name: 'Whole orders' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Purchase item-1 0' }));
+      expect(
+        screen.getByRole('checkbox', { name: 'Order' }).getAttribute('aria-checked'),
+      ).toBe('false');
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Order' }));
+      expect(screen.getByRole('button', { name: 'Purchase 1' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Whole orders' })).toBeTruthy();
+    },
+  );
+
   it.each([true, false])(
     'shows More only when four visible batch actions are exceeded (can delete: %s)',
     async (canDelete) => {

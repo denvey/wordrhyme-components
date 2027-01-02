@@ -128,9 +128,16 @@ function sortEntries<TAction extends CrudActionBase>(
   return left.seq - right.seq;
 }
 
-function withoutRegistryMeta<TAction extends CrudActionBase>(action: TAction): TAction {
+function withoutRegistryMeta<TAction extends CrudActionBase>(
+  action: TAction,
+  preserveIds?: boolean,
+): TAction {
   const { id, order, position, ...rest } = action;
-  return { ...rest, ...(typeof position === 'string' ? { position } : {}) } as TAction;
+  return {
+    ...rest,
+    ...(preserveIds === true && id !== undefined ? { id } : {}),
+    ...(typeof position === 'string' ? { position } : {}),
+  } as TAction;
 }
 
 function isCustomAction(action: CrudActionBase): boolean {
@@ -141,6 +148,7 @@ function resolveActions<TAction extends CrudActionBase>(
   targetId: string | undefined,
   zone: CrudActionZone,
   ownerActions: readonly TAction[],
+  options?: { preserveIds: boolean },
 ): TAction[] {
   const registered = targetId ? crudActions.get<TAction>(targetId, zone) : [];
   const hiddenCustomIds = new Set(
@@ -262,7 +270,9 @@ function resolveActions<TAction extends CrudActionBase>(
     }
   }
 
-  return positionActions(nextActions, extraActions).map(withoutRegistryMeta);
+  return positionActions(nextActions, extraActions).map((action) =>
+    withoutRegistryMeta(action, options?.preserveIds),
+  );
 }
 
 export const crudActions = {

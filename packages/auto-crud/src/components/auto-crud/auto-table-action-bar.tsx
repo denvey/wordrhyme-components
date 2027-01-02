@@ -53,6 +53,15 @@ export interface BatchActionContext<TData> {
   clearSelection: () => void;
   /** For an expanded contribution, pass the currently available actions to the native bar. */
   renderActions?: (actions: React.ReactNode) => React.ReactNode;
+  /** Owner-supplied selection outside the table's fully selected rows. */
+  additionalSelection?: unknown;
+}
+
+export interface AdditionalSelection {
+  count: number;
+  value: unknown;
+  actionIds: readonly string[];
+  clear: () => void;
 }
 
 export type BatchBuiltinActionType = 'batchUpdate' | 'export' | 'delete';
@@ -141,6 +150,7 @@ function isBatchCustomAction<TData>(
 
 interface AutoTableActionBarProps<TData> {
   table: Table<TData>;
+  additionalSelection?: AdditionalSelection;
   locale?: Partial<TableActionBarLocale>;
   onDeleteSelected?: (rows: TData[]) => void;
   /** 批量更新回调 */
@@ -163,6 +173,7 @@ interface AutoTableActionBarProps<TData> {
 
 export function AutoTableActionBar<TData>({
   table,
+  additionalSelection,
   locale: localeProp,
   onDeleteSelected,
   onUpdateSelected,
@@ -186,17 +197,20 @@ export function AutoTableActionBar<TData>({
     }
   }, [selectedRows.length]);
 
+  const clearAdditional = additionalSelection?.clear;
   const clearSelection = React.useCallback(() => {
     table.resetRowSelection(true);
-  }, [table]);
+    clearAdditional?.();
+  }, [clearAdditional, table]);
 
   const actionContext = React.useMemo<BatchActionContext<TData>>(
     () => ({
       rows: selectedRows,
       table,
       clearSelection,
+      ...(additionalSelection && { additionalSelection: additionalSelection.value }),
     }),
-    [selectedRows, table, clearSelection],
+    [selectedRows, table, clearSelection, additionalSelection],
   );
 
   const onOpenChange = React.useCallback(
@@ -414,6 +428,19 @@ export function AutoTableActionBar<TData>({
       { type: 'delete' },
     ];
     const configuredActions = typeof actions === 'function' ? actions(defaults) : actions;
+    if (selectedRows.length === 0) {
+      if (!additionalSelection || additionalSelection.count <= 0) return null;
+      return configuredActions
+        ?.filter(isBatchCustomAction)
+        .filter(
+          (action) =>
+            !action.hidden &&
+            Boolean(action.component) &&
+            action.id !== undefined &&
+            additionalSelection.actionIds.includes(action.id),
+        )
+        .map(renderCustomAction);
+    }
     let resolvedActions = configuredActions?.filter((action) => !action.hidden);
 
     if (configuredActions === undefined) {
@@ -480,8 +507,17 @@ export function AutoTableActionBar<TData>({
       }
       return renderBuiltinAction(action);
     });
-  }, [actions, extraActions, renderBuiltinAction, renderCustomAction, showDefaultExport]);
+  }, [
+    actions,
+    additionalSelection,
+    extraActions,
+    renderBuiltinAction,
+    renderCustomAction,
+    selectedRows.length,
+    showDefaultExport,
+  ]);
 
+  const count = rows.length + (additionalSelection?.count ?? 0);
   const renderBar = (actions: React.ReactNode[]) => {
     const visibleActions = React.Children.toArray(actions);
     const inlineActions = visibleActions.slice(0, MAX_INLINE_ACTIONS);
@@ -489,13 +525,13 @@ export function AutoTableActionBar<TData>({
 
     return (
       <ActionBar
-        open={rows.length > 0}
+        open={count > 0}
         onOpenChange={onOpenChange}
         align="center"
         className="w-max max-w-[calc(100%-2rem)]"
       >
         <ActionBarSelection className="shrink-0 whitespace-nowrap">
-          <span className="font-medium">{locale.selected(rows.length)}</span>
+          <span className="font-medium">{locale.selected(count)}</span>
           <ActionBarSeparator />
           <ActionBarClose aria-label={locale.clearSelection}>
             <X />
@@ -561,5 +597,5 @@ export function AutoTableActionBar<TData>({
     }
     return renderBar(next);
   };
-  return rows.length ? renderGroups(0, []) : renderBar([]);
+  return renderGroups(0, []);
 }
